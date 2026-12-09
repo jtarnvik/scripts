@@ -1,0 +1,326 @@
+# Observability Plan — dashboards, heartbeats and alerts
+
+*Written 2026-12-09. Nothing done yet. Each step is marked ✅ when it is done and reviewed.*
+
+The Mini already collects the logs of every Java service in Loki, and Grafana shows them, but there are no
+dashboards and no alerts. This plan adds:
+
+- **Two dashboards:** *Health* (errors, warnings, and whether every service still logs) and *Activity* (what has
+  happened: recodes, downloads, auto-searched torrents, Paperless imports, …).
+- **Heartbeats**, so a quiet service can be told apart from a dead one, and **Grafana alerts** to Pushover when one
+  goes missing.
+- **The Docker containers' logs** (Paperless, Transmission, gluetun, MySQL, Jackett, FlareSolverr, …) and the
+  Paperless ingest script's log in Loki, beside the Java services.
+- **Everything as files under source control** in this folder: dashboards, alert rules, data sources and Alloy's
+  config. The Mini runs them from its clone of this repo (`~/scripts`).
+
+How the log stack itself runs (Loki, Grafana, Alloy, ports, the macOS permission traps) is in
+`home-infra-manual.md` (personal repo), under *Log retention — Loki + Grafana + Alloy*. Read that section first.
+It is the owner's file, and each step below says what changes in it.
+
+## Working agreement
+
+- **Claude does as much as it can; the owner follows each step, reviews it and learns from it.** A step is a
+  unit worth reviewing on its own: big enough to mean something, small enough to understand in one sitting. Each
+  step ends with a short *What to review* list.
+- **Anything that changes the Mini is asked for first**, as everywhere else (cl-media's `CLAUDE.md`, *Live
+  systems*): editing files there, restarting containers or Alloy, creating database users. Reading is free.
+- **Steps 1–2 must come first; after that the order is a suggestion.** Steps that touch another repo (cl-media,
+  publicbackend, priceengine-bill-splitter) are done in that repo's own session, released and deployed the usual
+  way.
+
+## Decisions
+
+1. **The files in this repo are the source of truth; Grafana is where drafts are made.** Grafana loads
+   *provisioned* dashboards and alert rules from files, and refuses UI saves to them. So the work loop is:
+   Claude builds or changes a dashboard **through the Grafana MCP in a `Drafts` folder** (fast, visible at once, no
+   deploy) → the owner looks at it → Claude **exports it to a JSON file here** → commit → `git pull` on the Mini →
+   Grafana replaces the provisioned copy → the draft is deleted. A draft never lives long, so the UI and the files
+   cannot drift apart for long.
+2. **Claude gets write access through a separate Grafana account and a separate MCP registration in this project
+   only.** The `claude-code` account (Viewer) and its registration in every project stay as they are, read only.
+   A local-scope registration with the same name `grafana` overrides the user-scope one, so in this project the
+   same tools can write and everywhere else they cannot. The extra tools (dashboards, folders, alerting) cost
+   context only in this project.
+3. **The Mini's clone `~/scripts` is mounted into Grafana**, read only, as its provisioning folder. A deploy is
+   `git pull`. Directories are mounted, never single files: Docker keeps a single-file bind mount pointing at the
+   old file once `git pull` replaces it.
+4. **Alloy's config moves into this repo too** (`/opt/homebrew/etc/alloy/config.alloy` becomes a symlink to it), so
+   every collector change is a reviewed commit. Loki's config and the compose file stay in the base folder
+   (`/Volumes/Media/production/log-retention`): they change about once a year.
+5. **Secrets never go into git.** Data-source passwords and Pushover keys live in an env file in the base folder
+   (`chmod 600`), and the provisioning files refer to them as `$__env{NAME}`.
+6. **Loki keeps a year, not 30 days.** 30 days took 8.8 MB (2026-12-09), so a year is about 110 MB. That makes the
+   logs themselves the history for the Activity dashboard.
+7. **A heartbeat is one fixed log line every 15 minutes**, `Heartbeat`, written through the service's normal
+   logging. It proves the whole chain (app → file → Alloy → Loki, or app → Loki4j → Loki), which is the question:
+   *is anything stuck?* Silence alone proves nothing: pbs wrote 6 lines in the week before this plan.
+8. **Statistics come from three places, each used for what it is good at:** log lines for events (a recode
+   finished, a torrent added), MySQL `cl_prod` for current state (subscribed shows, unhandled shows, the watch
+   list), Paperless's Postgres for document totals including the 2,528 imported before any log reached Loki.
+   Panels that count log lines move to **dedicated statistics lines** (step 12), so rewording a human message
+   can no longer silently zero a panel.
+
+## Layout of this folder (when done)
+
+| Path | What |
+|---|---|
+| `observability-plan.md` | This plan |
+| `CLAUDE.md` | How to work in this folder |
+| `alloy/config.alloy` | Alloy's config; `/opt/homebrew/etc/alloy/config.alloy` on the Mini links here |
+| `grafana/datasources/*.yaml` | Loki (moved from the base folder), MySQL, Paperless Postgres |
+| `grafana/dashboards/providers.yaml` | Tells Grafana where the dashboard JSON is |
+| `grafana/dashboards/json/*.json` | One file per dashboard, each with a fixed `uid` |
+| `grafana/alerting/*.yaml` | Contact point, notification policy, alert rules |
+
+`grafana/` is what is mounted as Grafana's `/etc/grafana/provisioning`.
+
+---
+
+## Steps
+
+### Step 1 — Write access for Claude
+
+**Goal:** Claude can create, change and delete dashboards, folders and alert rules, in this project only.
+
+The owner, in Grafana (http://192.168.1.204:9300, as `admin`):
+1. *Administration → Users and access → Service accounts → Add*: name `claude-code-editor`, role **Editor**.
+2. *Add service account token*, no expiry, and copy it.
+
+Claude, on the dev machine (with the owner's go-ahead):
+3. `pbpaste | tr -d '[:space:]' > ~/.config/mcp-grafana/editor-token` and `chmod 600` it (the owner runs the
+   `pbpaste` line, since the token is on their clipboard).
+4. Check the tool category names with `mcp-grafana --help`, then register, from this repo's root:
+   ```
+   claude mcp add grafana -s local \
+     -e GRAFANA_URL=http://192.168.1.204:9300 \
+     -e GRAFANA_SERVICE_ACCOUNT_TOKEN_FILE=$HOME/.config/mcp-grafana/editor-token \
+     -e GRAFANA_USAGE_STATS=disabled \
+     -- /opt/homebrew/bin/mcp-grafana --enabled-tools=loki,datasource,search,dashboard,folder,alerting
+   ```
+   No `--disable-write`. `-s local` stores it in `~/.claude.json` for this project's path only, and nothing is
+   committed.
+5. In a new session in this project: `claude mcp list` shows `grafana` connected, and Claude creates a folder
+   `Drafts` with a one-panel test dashboard, then deletes the dashboard.
+
+**What to review:** what an Editor can and cannot do (dashboards, folders, alert rules: yes; data sources, users,
+server settings: no, those need Admin); why local scope wins over user scope; that cl-media's sessions still
+get 403 on a write.
+
+**Manual:** *Claude Code access via MCP* gets the second account and registration.
+
+### Step 2 — Dashboards as files: the provisioning pipeline
+
+**Goal:** a dashboard committed here appears in Grafana after `git pull` on the Mini, and a change to it after the
+next pull, with no restart.
+
+Claude:
+1. Creates the folder layout above, with `grafana/datasources/loki.yaml` copied from the base folder (unchanged:
+   uid `loki`), `grafana/dashboards/providers.yaml` (a file provider, folder `Overlord & co`, `allowUiUpdates:
+   false`, re-read every 30 s), and one tiny dashboard, `json/hello.json`, with a fixed `uid` and one Loki panel.
+2. Builds that dashboard as a draft through the MCP first and exports it, to try the loop in decision 1 once,
+   small. **To check while doing it:** which dashboard schema Grafana 13 writes, and that the file provider
+   accepts the exported JSON as is (`id` must be `null`, data sources referred to by uid).
+
+The owner commits and pushes; then, with the owner's go-ahead, on the Mini:
+3. `git pull` in `~/scripts`; in the compose file, replace `./grafana/provisioning:/etc/grafana/provisioning:ro`
+   with `/Users/jesper/scripts/observability/grafana:/etc/grafana/provisioning:ro` (a `.bak-observability` copy
+   first); `docker compose up -d grafana`.
+4. Change the panel title in the file, push, pull: the title changes in Grafana within a minute. **Docker Desktop
+   file sharing is what showed Alloy stale files in October**, so this is the thing to watch. If a pull is not
+   seen, the fallback is `docker compose restart grafana` as part of the deploy.
+
+**What to review:** provisioning vs. a UI-made dashboard; why a provisioned dashboard cannot be saved from the UI;
+what the `uid` is for (stable links, and what makes the file and the Grafana copy the same dashboard); why a
+directory mount and not a file mount.
+
+**Manual:** *Where things are* (provisioning now comes from `~/scripts`) and *Operating it* (deploying a dashboard).
+
+### Step 3 — Keep a year of logs
+
+**Goal:** Loki keeps 365 days and answers queries over all of them.
+
+With the owner's go-ahead, in `loki/loki-config.yaml` in the base folder (`.bak` first):
+- `retention_period: 365d`.
+- `max_query_length` raised to `8784h` (it defaults to 721 h, so a 30-day limit would stay on every query even
+  with the logs kept longer), and any other limit that rejects a year-long range, found by trying one.
+- `docker compose restart loki`.
+
+**Check:** `sum(count_over_time({service="cl-media"}[60d]))` is accepted, and `du -sh data/loki` is noted, to see
+the growth a month later.
+
+**What to review:** keeping data (retention, enforced by the compactor) and querying it (limits) are separate
+settings; the 30 days already lost are lost.
+
+**Manual:** the retention bullet.
+
+### Step 4 — Alloy's config into the repo
+
+**Goal:** the same collection as today, but read from a reviewed file in git. No change in behaviour.
+
+1. Claude copies `/opt/homebrew/etc/alloy/config.alloy` here as `alloy/config.alloy`, unchanged, and commits.
+2. With the owner's go-ahead, on the Mini: `git pull`; keep the original as `config.alloy.bak-observability`
+   (**not** ending in `.alloy`, since every `*.alloy` in that folder is loaded); replace it with a symlink to
+   `~/scripts/observability/alloy/config.alloy`; `alloy fmt` on it; `brew services restart grafana/grafana/alloy`.
+3. **Check:** `alloy.err.log` says `start tailing file` for all three files, the Alloy UI shows every component
+   healthy, and the count check in the manual (*Checking that a service's entries all arrived*) agrees for
+   cl-media.
+
+**What to review:** how a change to Alloy is deployed from now on (commit → pull → restart); that the symlink is
+in the internal disk's `/opt/homebrew`, so no new macOS permission is asked for.
+
+**Manual:** *Where things are* and *Adding a service*.
+
+### Step 5 — The Docker containers' logs
+
+**Goal:** every container on the Mini logs into Loki with the same labels as the Java services.
+
+Claude writes, in `alloy/config.alloy`:
+- `discovery.docker` + `loki.source.docker` on `unix:///var/run/docker.sock` (a link to the socket Docker Desktop
+  gives `jesper`, the user Alloy runs as). This reads through Docker's API, **not** through file sharing, so the
+  October problem does not return.
+- `service` = the container's name (`paperless-webserver`, `transmission`, `gluetun`, `mysql-mini`, `jackett`,
+  `flaresolverr`, `grafana`, `loki`, …). Proposed: all of them, and drop the noisy ones after a look at the volume.
+- `level` parsed for the formats that matter (Paperless `[ts] [INFO] [logger]`, gluetun, MySQL), and otherwise
+  Loki's own detected level.
+
+Deploy as in step 4. **Check:** `{service="paperless-webserver"}` shows its mail check every 10 minutes, which is
+Paperless's built-in heartbeat; a day later, `sum by (service) (count_over_time({service=~".+"}[24h]))` shows
+whether any container is too chatty.
+
+**What to review:** a Docker API source vs. a file source; how labels come from container metadata (relabelling).
+
+**Manual:** *Services feeding it* gets the containers; *Paperless* loses "Paperless does not feed Loki".
+
+### Step 6 — The Paperless ingest log, with a heartbeat
+
+**Goal:** the ingest job's events (uploaded, consumed, refused, alerts) are in Loki, and its being alive can be seen.
+
+1. Claude changes `paperless-ingest/paperless_ingest.py` to write one `Heartbeat` line an hour (it runs every 60
+   s and is quiet when idle), and gives each line a level (`INFO`, or `ERROR` for the `❌` alerts). The owner
+   reviews it, then `git pull` on the Mini.
+2. Claude adds a file source for `~/scripts/paperless-ingest/paperless_ingest.log` to `alloy/config.alloy`
+   (`service="paperless-ingest"`) with a small parser for its `[2026-12-03 07:55:58] Consumed: …` lines. The file
+   is on the internal disk, so no Removable Volumes grant is needed. **Check how the log is rotated**, if at all,
+   since Alloy reads one fixed file name.
+3. The backup log stays out (weekly, and it already alerts).
+
+**What to review:** a parser for a format of our own; why the hourly heartbeat lives in the script and not in launchd.
+
+**Manual:** *Services feeding it*; `paperless-ingest/CLAUDE.md` gets the heartbeat.
+
+### Step 7 — Dashboard 1: Health
+
+**Goal:** one page answering "is anything wrong?".
+
+Built as a draft, reviewed on screen, then exported (decision 1). Proposed panels, settled at review:
+- **Last line per service**, as a table: minutes since each service's latest line. Until the heartbeats exist
+  (step 8) it is information, not a verdict.
+- **Errors and warnings over time**, per service (stacked bars, one bar per hour).
+- **Most frequent errors**, the last 24 hours, grouped by message pattern.
+- **Latest errors and warnings**, a log panel with a service selector (a dashboard variable) at the top.
+- Links from each row to *Explore* or *Drilldown → Logs* for that service.
+
+**What to review:** a LogQL metric query (`count_over_time`, `sum by`), dashboard variables, and how the panel's
+time range relates to the `[1h]` in a query.
+
+### Step 8 — Heartbeats in the Java services
+
+**Goal:** every Java service writes `Heartbeat` every 15 minutes, and Health shows a verdict per service.
+
+Done in each repo's own session, as a small scheduled job (about ten lines), released and deployed the usual way:
+- **cl-media**: Overlord and the media-importer (one repo, one release; the importer sends through Loki4j, so its
+  heartbeat also proves that path).
+- **publicbackend** (`sl-dashboard`) and **priceengine-bill-splitter** (`pbs`).
+
+Then the Health dashboard's *last line* table becomes **last heartbeat**: green under 20 minutes, red over 35.
+
+**What to review:** the job itself in one repo (the other two are copies); that the line goes through the normal
+logger and appender, not around them.
+
+### Step 9 — Alerts to Pushover
+
+**Goal:** a push when a heartbeat stops, when Loki stops answering, and (proposed) when errors spike.
+
+1. The owner makes a Pushover application `Grafana` (its own name and icon in the notifications) and puts its
+   token and the user key in an env file in the base folder, which the compose file loads (`chmod 600`).
+2. Claude drafts, through the MCP: the Pushover **contact point**, the **notification policy**, and the **alert
+   rules**: one per heartbeat (cl-media, media-importer, sl-dashboard, pbs, paperless-ingest, plus Paperless's
+   mail check), and one on errors per hour above a threshold, if wanted. Then exports them as provisioning YAML
+   into `grafana/alerting/` (Grafana's alert export gives that format directly).
+3. **Test:** a rule with a 2-minute window on a service that does not exist fires and resolves; then real windows.
+
+**The trap to understand:** a service that has stopped produces **no series at all**, so a rule like "count < 1"
+never sees a value below 1. Absence alerts must treat *No data* as firing (or use `absent_over_time`). This is the
+most common mistake with heartbeat alerts.
+
+**Known limit:** Grafana cannot report its own death or the Mini's. UptimeRobot cannot reach the LAN. Whether that
+gap matters is a question for the last step.
+
+**What to review:** contact point → notification policy → rule; *pending period* (how long before it fires) and
+repeat interval; why secrets are env references.
+
+**Manual:** a new *Alerts* subsection: what alerts, where, and how to silence one during maintenance.
+
+### Step 10 — Data sources for MySQL and Paperless
+
+**Goal:** Grafana can read `cl_prod` and Paperless's database, read only.
+
+With the owner's go-ahead:
+1. **MySQL:** a user `grafana_ro` with `SELECT` on `cl_prod` only. Grafana reaches `mysql-mini` the way Overlord
+   does, through `192.168.1.204:3306`.
+2. **Paperless Postgres:** a role `grafana_ro` with `SELECT` on Paperless's tables. Its port is not published
+   today. **Proposed:** publish it on `127.0.0.1` only (e.g. `127.0.0.1:5433:5432`), reached from Grafana as
+   `host.docker.internal:5433`. The alternative, joining Grafana to Paperless's Docker network, would stop Grafana
+   from starting whenever Paperless's stack is down. Decide at the step.
+3. Claude writes `grafana/datasources/mysql.yaml` and `paperless.yaml` with passwords as `$__env{…}` from the env
+   file of step 9.
+
+**Check:** a test query in each from *Explore*.
+
+**What to review:** why read-only users even on the LAN (a dashboard query is SQL text; a typo must not be able to
+change anything); what `host.docker.internal` is.
+
+**Manual:** MySQL and Paperless sections (new user, new port).
+
+### Step 11 — Dashboard 2: Activity, first version
+
+**Goal:** "what has happened" over a chosen period, from what exists today.
+
+Built as a draft, reviewed, exported. Proposed panels, all verified against real data before review:
+- **Work orders finished, by result** (from `Work order N finished as Done|…`; 142 done and 7
+  `PreparationError` in the week before this plan).
+- **Recodes and average recode time** (from `Recode: Completed. - Total time: 00:09:47`).
+- **Torrents added by the auto-search** (from `added torrents: N`; 67 that week).
+- **Malware rejections, stalled-torrent restarts, automatic clean-ups** (from their INFO lines).
+- **Media-importer:** files sent, items removed from Watched.
+- **Paperless:** documents imported per month and in total (Postgres); the inbox size.
+- **Current state (MySQL):** subscribed shows, unhandled shows, watch-list rows; manual torrent picks per week
+  (`torrent_choice_batch`).
+
+Each panel's description names the log line or table it reads, so a broken one can be traced.
+
+**What to review:** `| regexp` and `| unwrap` (turning a number in a line into a value), a SQL panel with
+Grafana's time macros (`$__timeFilter`), mixing sources on one dashboard.
+
+### Step 12 — Statistics lines in Overlord and the media-importer
+
+**Goal:** Activity no longer depends on the wording of human log messages.
+
+In cl-media's session: a dedicated logger (e.g. `STATS`) writing one logfmt line per event, for example
+`event=recode kind=tv result=done seconds=587` or `event=torrent_added origin=AUTO_SEARCH`. Exact events and fields
+are settled in that session: at least work order finished (type, result, duration), recode (kind, seconds), torrent
+added (origin), episode marked downloaded, malware rejected, sent to the TV app, removed from Watched. Released and
+deployed as usual; then Claude moves the Activity panels to `| logfmt`, keeping the old queries for the period
+before the release, if wanted.
+
+**What to review:** logfmt and why `key=value` beats prose for machines; that a statistics line is an interface,
+like a REST field: changing it breaks a panel, so cl-media's `CLAUDE.md` gets a rule for it.
+
+### Step 13 — Wrap up
+
+- The manual's *Log retention* section is read through and brought up to date (it has been edited step by step).
+- This folder's `CLAUDE.md` describes the finished setup and the draft-and-export loop; this plan is marked done.
+- **Who watches the watcher?** Decide whether the gap from step 9 needs closing (e.g. a weekly "all well"
+  Pushover from Grafana, like raid-watch's weekly heartbeat, so a missing one is noticed).
+- **The Mini's disk:** check `data/loki` a month after step 3 and step 5 against the estimate.
