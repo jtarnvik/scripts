@@ -75,6 +75,7 @@ It is the owner's file, and each step below says what changes in it.
 | `observability-plan.md` | This plan |
 | `CLAUDE.md` | How to work in this folder |
 | `alloy/config.alloy` | Alloy's config; `/opt/homebrew/etc/alloy/config.alloy` on the Mini links here |
+| `alloy/extra-args.txt` | Alloy's flags, one per line; `/opt/homebrew/etc/alloy/extra-args.txt` links here |
 | `grafana/datasources/*.yaml` | Loki (moved from the base folder), MySQL, Paperless Postgres |
 | `grafana/dashboards/providers.yaml` | Tells Grafana where the dashboard JSON is |
 | `grafana/dashboards/json/*.json` | One file per dashboard, each with a fixed `uid` |
@@ -183,22 +184,30 @@ before the restart, `loki-config.yaml.bak-observability` kept. Six months answer
 (oldest line 2026-11-11). Learned: the Loki image has no `cat`, `grep` or `rm`, so checks go through Loki itself
 (`-verify-config`, `/config`); Loki takes about 35 s to be ready after a restart, and Alloy loses nothing meanwhile.
 
-### Step 4 — Alloy's config into the repo
+### Step 4 — Alloy's config into the repo ✅
 
 **Goal:** the same collection as today, but read from a reviewed file in git. No change in behaviour.
 
 1. Claude copies `/opt/homebrew/etc/alloy/config.alloy` here as `alloy/config.alloy`, unchanged, and commits.
 2. With the owner's go-ahead, on the Mini: `git pull`; keep the original as `config.alloy.bak-observability`
    (**not** ending in `.alloy`, since every `*.alloy` in that folder is loaded); replace it with a symlink to
-   `~/scripts/observability/alloy/config.alloy`; `alloy fmt` on it; `brew services restart grafana/grafana/alloy`.
+   `~/scripts/observability/alloy/config.alloy`; `alloy validate` on the folder; `brew services restart
+   grafana/grafana/alloy`. `extra-args.txt` (Alloy's flags) is moved the same way, and gets `--disable-reporting`.
 3. **Check:** `alloy.err.log` says `start tailing file` for all three files, the Alloy UI shows every component
    healthy, and the count check in the manual (*Checking that a service's entries all arrived*) agrees for
    cl-media.
 
-**What to review:** how a change to Alloy is deployed from now on (commit → pull → restart); that the symlink is
-in the internal disk's `/opt/homebrew`, so no new macOS permission is asked for.
+**What to review:** how a change to Alloy is deployed from now on (validate → commit → pull → validate → reload,
+or restart for a flag, at once); that the symlink and its target are on the internal disk, so no new macOS
+permission is asked for.
 
 **Manual:** *Where things are* and *Adding a service*.
+
+**Done 2026-12-11.** Both files byte-identical in the repo (`b73fd44`), then `--disable-reporting` alone
+(`a13f4fd`). A throwaway Alloy on the Mini showed first that a symlink in the loaded folder is followed. After the
+restart: all three files tailed, 9 components healthy, the cl-media count check 1,465 = 1,465 across the restart.
+`alloy validate` replaced `alloy fmt`, which would only turn the indentation into tabs. Learned: `/-/reload`
+reloads on a plain GET too.
 
 ### Step 5 — The Docker containers' logs
 

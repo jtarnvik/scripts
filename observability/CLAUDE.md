@@ -20,4 +20,11 @@ How the log stack runs (Loki, Grafana, Alloy, ports, macOS permission traps) is 
   draft (decision 1 in the plan). Grafana refuses saves to a provisioned dashboard, so never draft under the real
   uid. The MCP cannot delete a dashboard: use `curl -X DELETE` on `/api/dashboards/uid/<uid>` with the token in
   `~/.config/mcp-grafana/editor-token`.
+- **An Alloy change is validated before the commit and deployed at once.** Alloy is not installed on the dev
+  machine: copy the file to an empty folder in `/tmp` on the Mini and run `alloy validate` on it. After the push:
+  `git pull`, `alloy validate /opt/homebrew/etc/alloy`, then `curl -X POST http://127.0.0.1:9320/-/reload`
+  (`config.alloy`) or `brew services restart grafana/grafana/alloy` (`extra-args.txt`). A pulled change left
+  unloaded goes live unattended at the next restart. `/-/reload` reloads on any method, a GET too.
+- **The Loki image has no shell tools** (`cat`, `grep`, `rm`): check its config with `loki -verify-config` and
+  `curl http://127.0.0.1:9310/config` on the Mini.
 - **No secrets in git.** Passwords and Pushover keys are `$__env{…}` references to the env file in the base folder.
