@@ -1,0 +1,102 @@
+# Server Mini Plan — recoverable after a catastrophic failure
+
+*Written 2026-12-11. Each step is marked ✅ when it is done and reviewed.*
+
+The server Mini (192.168.1.204, `MediaCreator`) runs Docker, MySQL, Caddy, GoDNS, the log stack, Paperless and the
+three Java programs. Its code is on GitHub and its data is backed up (MySQL, Paperless and Paprika weekly to
+iCloud), and `home-infra-manual.md` (personal repo) describes nearly every piece. What is missing:
+
+- **No copy of its configuration and secrets.** Time Machine is not set up. The internal disk holds the
+  `.conf` files of the `scripts` jobs, GoDNS's Cloudflare token, Caddy's origin certificate, the Paperless token
+  and the GitHub deploy key; the Media SSD holds the compose files, every `.env` file (publicbackend, pbs,
+  Transmission's WireGuard key, Paperless, Grafana), Jackett's indexers and Grafana's database. None of it is
+  in git or in a backup.
+- **No rebuild procedure.** The steps exist, spread over some 20 sections of the manual, and the
+  non-obvious ones (the UniFi address reservation follows the MAC address, the macOS permission grants that must
+  be clicked at the screen) appear nowhere as steps.
+
+The goal is not a one-click restore but a rebuild that can be carried out mechanically, with Claude, from a
+checklist, GitHub, iCloud and the password manager.
+
+## What a failure costs today
+
+| Scenario | Lost | Gaps |
+|---|---|---|
+| **A. The Mini dies, its disks survive** (likeliest) | The internal disk | Its secrets and settings, the setup |
+| **B. The Media SSD dies** (1 TB, external) | `/Volumes/Media` | Compose and `.env` files, Jackett, Grafana's database; MySQL back to Sunday |
+| **C. Fire or theft** | The Mini, the SSD, the MediaOverflow RAID | B, plus Paperless's MediaOverflow copy (iCloud's remains) |
+
+## Decisions (the owner's, 2026-12-11)
+
+1. **Non-secret configuration goes into git**, in this folder: the compose files of the Docker projects that are
+   in no repo yet (`flaresolverr`, `jackett`, `mysql-mini`, `paperless`, `log-retention`) and Loki's config. Used in
+   place, through symlinks from their folders on the Mini, as Alloy's config already is. `transmission-vpn` stays
+   in cl-media, where it is.
+2. **Secrets and state go into one encrypted archive, weekly**, by a launchd job of the usual kind (script,
+   `.conf`, plist, Pushover, log), to iCloud (`PrivateData/Backups/ServerMini`) and to MediaOverflow. Well under
+   50 MB; iCloud has room (1.5 TB free). Old archives pruned to the latest 8, so a replaced secret does not live on.
+3. **Encrypted with `age` to a public key.** The Mini holds only the public key (in git, it is not secret), so no
+   passphrase sits beside the archive. The private key is in **Apple Passwords** and nowhere else: without it the
+   archives are useless, so it must be there before the first archive counts.
+4. **MySQL stays weekly.** Up to a week of Overlord's and the SL app's changes can be lost; accepted.
+5. **Not saved:** `cl-media/deployment/media` (`done`, `_later`: temporary), pbs's `deployment/recordings`, Loki's
+   logs, Grafana's plugins (reinstalled), the built jars (rebuilt from tags), gluetun's server list (downloaded).
+6. **glam needs no off-site copy** (its loss is accepted). iCloud would be acceptable only as one copy, never on
+   another computer — which iCloud Drive cannot promise: it syncs to every Mac on the account, and the Mini would
+   first write the 59 GB locally (89 GB free). So no, unless the owner decides otherwise.
+
+## Steps
+
+### Step 1 — Compose files into git
+
+Copy the five compose files (with their comments) and `loki-config.yaml` into `server-mini/docker/<project>/`,
+replace each on the Mini with a symlink, and prove nothing changed: `docker compose config` before and after must be
+identical, for every project. No container is recreated. Paths are relative to the project folder on the Mini, so
+check that compose resolves them there and not in the repo. `.env`-style files and the
+`docker-inspect-*.json`/`.bak-*` files stay where they are, out of git. Update the manual's *Docker containers*
+table and `observability/CLAUDE.md`.
+
+### Step 2 — The archive's key
+
+On the dev machine, `brew install age`; **the owner** runs `age-keygen -o key.txt`, stores the line
+`AGE-SECRET-KEY-1…` in Apple Passwords (an entry *Server Mini backup key*), then deletes `key.txt`. The public key
+(`age1…`, printed by `age-keygen`) goes into this folder as `recipient.txt`. The private key never passes through
+Claude. `brew install age` on the Mini as well.
+
+### Step 3 — The weekly archive job
+
+`server-mini/config-backup/`: `config_backup.sh`, `.conf.template` (Pushover keys), a plist
+(`com.jtarnvik.configbackup`, Sunday 06:00, after the other backups), and **`paths.txt`, the list of what is
+saved**, reviewable in git:
+
+- the `scripts` jobs' `.conf` files; `~/.config/godns/config.json` and `com.godns.plist`; `~/.config/paperless/token`;
+  `/etc/caddy/certs/`; `~/.ssh/github`, `~/.ssh/config`
+- the `.env` files: `publicbackend.env`, `pbs.env`, `transmission-vpn/.env`, `paperless/docker-compose.env`,
+  `log-retention/grafana.env`
+- state: Jackett's config without its logs, Grafana's `grafana.db`, Transmission's `/config` (torrent list,
+  resume data), HandBrakeCLI's version
+- a snapshot written by the script: `brew leaves`, `brew list --pinned`, `/Applications`, the LaunchAgents,
+  `pmset -g`, `docker image ls`, the JDK, the clones and the tags they stand on
+
+A missing path is an ⚠️, not a silent skip. First run by hand, then the owner reads the push.
+
+### Step 4 — Restore test
+
+The owner decrypts the first archive on the dev machine (`age -d -i <key from Passwords>`) into a scratch folder;
+Claude compares checksums with the files on the Mini, without reading the secrets, and checks the snapshot.
+Then the scratch copy is deleted.
+
+### Step 5 — *Rebuilding the server Mini*, in the manual
+
+A new section: for each scenario, an ordered checklist, each step pointing at the section that already explains
+it. Roughly: macOS and its settings (automatic login, `autorestart`, `sleep 0`, Remote Login) → **the UniFi
+reservation moved to the new MAC address**, so it is 192.168.1.204 again → Homebrew and the snapshot's packages,
+Oracle JDK, Docker Desktop → the archive restored, the `scripts`, cl-media, publicbackend and pbs clones →
+MySQL from its dump, Paperless from its export → the Docker projects → LaunchAgents → **at the screen:** Full Disk
+Access for `/bin/bash`, Removable Volumes for Alloy and rsync → the Java programs → the checks (UptimeRobot,
+Grafana's Health, healthchecks.io).
+
+### Step 6 — Tidy up
+
+The unused Docker volume `transmission-vpn-config` (80 MB, most likely the old haugene setup: look inside, then
+remove). The manual's *Last updated*.
