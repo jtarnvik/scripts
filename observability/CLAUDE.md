@@ -33,8 +33,9 @@ How the log stack runs (Loki, Grafana, Alloy, ports, macOS permission traps) is 
 - **The Loki image has no shell tools** (`cat`, `grep`, `rm`): check its config with `loki -verify-config` and
   `curl http://127.0.0.1:9310/config` on the Mini.
 - **No secrets in git.** Passwords and Pushover keys live in `grafana.env` in the base folder (`chmod 600`,
-  loaded by the compose file) and are written as `$NAME` in the provisioning files. `$__env{NAME}` is the
-  syntax of Grafana's own `.ini` file, not of provisioning files.
+  loaded by the compose file) and are written as `$NAME` in the provisioning files: that works in all of
+  them, while `$__env{NAME}` works in data source files but not in alerting files. Database users for
+  Grafana are read only, made by `create-grafana-users.sh`, which the owner runs on the Mini.
 - **Alerting files are read only at startup** (unlike dashboards): deploy them with `docker compose restart
   grafana` in the base folder. In alerting files every `$` outside rule annotations is taken as a variable:
   write `$$` for a literal one (e.g. `{{ $$labels.service }}` in a contact point's message).

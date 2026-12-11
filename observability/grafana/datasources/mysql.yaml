@@ -1,0 +1,22 @@
+# Overlord's database cl_prod in mysql-mini, read only (step 10 of observability-plan.md).
+# User grafana_ro: SELECT on cl_prod only, at most 3 connections (created by create-grafana-users.sh).
+# MySQL has no per-user statement timeout, so every dashboard query carries the hint itself:
+#   SELECT /*+ MAX_EXECUTION_TIME(30000) */ ...
+# host.docker.internal is Docker Desktop's name for the Mini, seen from inside a container.
+# The password is GRAFANA_MYSQL_PASSWORD in grafana.env. Data source files are read only when Grafana starts.
+apiVersion: 1
+
+datasources:
+  - name: Overlord MySQL
+    uid: cl-prod
+    type: mysql
+    url: host.docker.internal:3306
+    user: grafana_ro
+    editable: false
+    jsonData:
+      database: cl_prod
+      maxOpenConns: 3
+      maxIdleConnsAuto: true
+      connMaxLifetime: 14400
+    secureJsonData:
+      password: $GRAFANA_MYSQL_PASSWORD

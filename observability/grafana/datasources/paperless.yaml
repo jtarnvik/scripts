@@ -1,0 +1,24 @@
+# Paperless's Postgres database, read only (step 10 of observability-plan.md).
+# Role grafana_ro: SELECT on Paperless's tables, at most 3 connections, read-only transactions, statements
+# stopped after 30 s (created by create-grafana-users.sh).
+# Postgres is published on the Mini's loopback only, 127.0.0.1:5433 (Paperless's compose file), which a
+# container reaches as host.docker.internal:5433. No TLS: the traffic never leaves the Mini.
+# The password is GRAFANA_PAPERLESS_PASSWORD in grafana.env. Data source files are read only when Grafana starts.
+apiVersion: 1
+
+datasources:
+  - name: Paperless Postgres
+    uid: paperless
+    type: grafana-postgresql-datasource
+    url: host.docker.internal:5433
+    user: grafana_ro
+    editable: false
+    jsonData:
+      database: paperless
+      sslmode: disable
+      postgresVersion: 1500
+      maxOpenConns: 3
+      maxIdleConnsAuto: true
+      connMaxLifetime: 14400
+    secureJsonData:
+      password: $GRAFANA_PAPERLESS_PASSWORD
