@@ -1,0 +1,19 @@
+# Tells Grafana to load every dashboard JSON in json/ into the folder "Overlord & co".
+# This folder (observability/grafana in the scripts repo) is mounted read only as /etc/grafana/provisioning,
+# so a deploy is `git pull` in ~/scripts on the Mini. Grafana re-reads the files every 30 seconds.
+apiVersion: 1
+
+providers:
+  - name: observability
+    orgId: 1
+    type: file
+    folder: 'Overlord & co'
+    folderUid: overlord-and-co
+    # The files are the source of truth: the UI refuses to save a provisioned dashboard.
+    allowUiUpdates: false
+    # A dashboard whose file is deleted is deleted from Grafana too.
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards/json
+      foldersFromFilesStructure: false
