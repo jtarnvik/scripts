@@ -56,7 +56,7 @@
           "refId": "A"
         }
       ],
-      "title": "Log lines per service",
+      "title": "Log lines per service (from git)",
       "type": "timeseries"
     }
   ],
