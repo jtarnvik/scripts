@@ -1,0 +1,47 @@
+# The Watchdog: a rule that always fires while everything works, for the dead man's switch at healthchecks.io
+# (contact-points.yaml, policies.yaml). Written here directly, not drafted and exported like the other rules: a draft
+# fires at once, and until the route exists it would push to the phone.
+# Its query goes to Loki, so the pings also prove that Loki answers. On a Loki error or no data the rule turns
+# Normal (OK, not Error, so no DatasourceError carrying its label keeps pinging): the pings stop, and healthchecks.io
+# reports it. Read only when Grafana starts: deploy with `docker compose restart grafana` in the base folder.
+apiVersion: 1
+groups:
+    - orgId: 1
+      name: watchdog
+      folder: 'Overlord & co'
+      interval: 1m
+      rules:
+        - uid: watchdog
+          title: Watchdog
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 300
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: vector(1)
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 0
+                        type: gt
+                expression: A
+                refId: B
+                type: threshold
+          noDataState: OK
+          execErrState: OK
+          for: 0s
+          annotations:
+            summary: 'Always firing while Grafana, Loki and the Mini work: pings healthchecks.io, never the phone.'
+          labels:
+            watchdog: 'true'
+          isPaused: false

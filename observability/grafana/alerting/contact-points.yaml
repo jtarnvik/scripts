@@ -13,3 +13,17 @@ contactPoints:
         settings:
           apiToken: $PUSHOVER_APP_TOKEN
           userKey: $PUSHOVER_USER_KEY
+
+  # The dead man's switch: the Watchdog rule (rules-watchdog.yaml) pings healthchecks.io every 5 minutes. When the
+  # pings stop (Grafana, Loki, the Mini or its internet is down), healthchecks.io pushes through its own Pushover
+  # integration after 20 minutes (check "grafana-mini": period 10 min, grace 10 min). The ping URL works as a
+  # password, so it is HEALTHCHECKS_PING_URL in grafana.env. No resolve messages: any request counts as a ping.
+  - orgId: 1
+    name: healthchecks.io
+    receivers:
+      - uid: healthchecks
+        type: webhook
+        disableResolveMessage: true
+        settings:
+          url: $HEALTHCHECKS_PING_URL
+          httpMethod: POST

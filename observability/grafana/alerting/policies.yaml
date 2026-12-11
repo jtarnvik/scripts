@@ -15,3 +15,13 @@ policies:
     group_wait: 30s
     group_interval: 5m
     repeat_interval: 4h
+    routes:
+      # The Watchdog, and only it, goes to healthchecks.io instead of the phone (no `continue`, so it stops here),
+      # and is sent again every 5 minutes: the pings that keep the dead man's switch quiet.
+      - receiver: healthchecks.io
+        object_matchers:
+          - ['watchdog', '=', 'true']
+        group_by: ['alertname']
+        group_wait: 0s
+        group_interval: 1m
+        repeat_interval: 5m
