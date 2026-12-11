@@ -468,7 +468,7 @@ Paperless documents added), *Over time* (work per hour, stacked). Changes from t
 - The recode time `00:09:52` becomes a duration with `` label_format recode=`{{.h}}h{{.m}}m{{.s}}s` ``, `| keep
   recode` (one series), `| unwrap duration(recode)`.
 
-### Step 12 — Statistics lines in Overlord and the media-importer
+### Step 12 — Statistics lines in Overlord and the media-importer ✅
 
 **Goal:** Activity no longer depends on the wording of human log messages.
 
@@ -481,6 +481,21 @@ before the release, if wanted.
 
 **What to review:** logfmt and why `key=value` beats prose for machines; that a statistics line is an interface,
 like a REST field: changing it breaks a panel, so cl-media's `CLAUDE.md` gets a rule for it.
+
+**Done 2026-12-11** (cl-media `d6dd8d07`, released as 3.20.6, deployed 15:16 / 15:19; first line 15:24). Done from
+this session, the owner reviewing, committing and deploying, as in step 8. A `Stats` class in each app logs
+`event=<name> key=value …` at INFO on the logger `STATS`; cl-media's `CLAUDE.md` (*Processing pipeline* →
+*Statistics lines*) has the rule and the table of events and keys. Ten events: `work_order_finished` (type, result,
+seconds since created), `recode` (kind, resolution, seconds), `torrent_add` (origin, outcome ADDED/BLOCKED/FAILED,
+episode: every origin, so hand picks no longer need MySQL), `malware_removed` (stage), `stalled_torrent_restarted`,
+`auto_cleanup`, `show_removed` (reason), `watched_removal_requested`, and the importer's `sent` (tv_app, complete,
+seconds) and `removed_from_tv_app` (kind, removal). Activity reads them as
+`{service="cl-media"} | logger="STATS" |= "event=recode" | logfmt event, seconds | event="recode"`: both apps put
+the logger in Loki's structured metadata, so `| logger="STATS"` needs no text match, and `| logfmt` parses
+Spring Boot's line prefix without an error (checked on 20 heartbeat lines each; an error would fail a metric query).
+**New lines only** (owner's choice): a period before 2026-12-11 15:19 shows too little; each panel's description
+names the old sentence for a search. Checked with a real line: `torrent_add` (panel and timeline). The other events'
+queries run and return 0; the result grouping and the recode average await their first real lines.
 
 ### Step 13 — Wrap up
 

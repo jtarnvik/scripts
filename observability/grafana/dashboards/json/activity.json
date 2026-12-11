@@ -1,5 +1,5 @@
 {
-  "description": "What has happened over the chosen period: Overlord's work, torrents, the media-importer and Paperless, from their logs (Loki) and databases (MySQL, Postgres). Each panel's description names the log line or table it reads.",
+  "description": "What has happened over the chosen period: Overlord's work, torrents, the media-importer and Paperless, from their statistics lines (Loki, since 2026-12-11 15:19) and databases (MySQL, Postgres). Each panel's description names the event or table it reads.",
   "editable": true,
   "id": null,
   "panels": [
@@ -314,7 +314,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Overlord's log: \"Work order N finished as <result>\", counted per result over the period.",
+      "description": "Statistics line event=work_order_finished, counted per result. Before 2026-12-11 15:19 (the first statistics lines) search for \"Work order N finished as <result>\".",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -418,7 +418,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum by (result) (count_over_time({service=\"cl-media\"} |~ `Work order \\d+ finished as` | regexp `finished as (?P<result>[A-Za-z]+)` [$__range]))",
+          "expr": "sum by (result) (count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=work_order_finished` | logfmt event, result | event=\"work_order_finished\" [$__range]))",
           "legendFormat": "{{result}}",
           "queryType": "instant",
           "refId": "A"
@@ -446,7 +446,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Overlord's log: \"Recode: Completed. - Total time: HH:MM:SS\". The count, and the average time of one recode, from the time in the line.",
+      "description": "Statistics line event=recode: the count, and the average of its seconds (HandBrake's run). Before 2026-12-11 15:19 (the first statistics lines) search for \"Recode: Completed\".",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -525,7 +525,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"cl-media\"} |~ `Recode: Completed` [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=recode` | logfmt event | event=\"recode\" [$__range])) or vector(0)",
           "legendFormat": "Recodes",
           "queryType": "instant",
           "refId": "A"
@@ -536,7 +536,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "avg_over_time({service=\"cl-media\"} |~ `Recode: Completed` | regexp `Total time: (?P<h>\\d+):(?P<m>\\d+):(?P<s>\\d+)` | label_format recode=`{{.h}}h{{.m}}m{{.s}}s` | keep recode | unwrap duration(recode) [$__range]) / 60",
+          "expr": "avg_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=recode` | logfmt event, seconds | event=\"recode\" | unwrap seconds [$__range]) by (service) / 60",
           "legendFormat": "Average time",
           "queryType": "instant",
           "refId": "B"
@@ -547,10 +547,10 @@
     },
     {
       "datasource": {
-        "type": "datasource",
-        "uid": "-- Mixed --"
+        "type": "loki",
+        "uid": "loki"
       },
-      "description": "By the auto-search: the N in Overlord's log line \"Auto-searching for …, added torrents: N\" (Loki). Picked by hand: cl_prod.torrent_choice_batch rows from the daily links or the free search that were added (Overlord MySQL; its times are Stockholm time, converted to UTC).",
+      "description": "Statistics line event=torrent_add with outcome=ADDED: by the auto-search (origin=AUTO_SEARCH), and picked by hand (origin DAILY_LINKS or FREE_SEARCH). Before 2026-12-11 15:19 (the first statistics lines) search for \"added torrents: N\" (auto-search) or the table torrent_choice_batch (by hand).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -561,6 +561,18 @@
           "unit": "none"
         },
         "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Picked by hand"
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byFrameRefID",
@@ -605,20 +617,20 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(sum_over_time({service=\"cl-media\"} |~ `added torrents: \\d+` | regexp `added torrents: (?P<added>\\d+)` | keep added | unwrap added [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=torrent_add` | logfmt event, origin, outcome | event=\"torrent_add\" | outcome=\"ADDED\" | origin=\"AUTO_SEARCH\" [$__range])) or vector(0)",
           "legendFormat": "By the auto-search",
           "queryType": "instant",
           "refId": "A"
         },
         {
           "datasource": {
-            "type": "mysql",
-            "uid": "cl-prod"
+            "type": "loki",
+            "uid": "loki"
           },
           "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT COUNT(*) AS \"Picked by hand\"\nFROM (\n  SELECT CONVERT_TZ(create_date, 'Europe/Stockholm', '+00:00') AS created_utc\n  FROM torrent_choice_batch\n  WHERE origin IN ('DAILY_LINKS', 'FREE_SEARCH') AND outcome = 'ADDED'\n) AS picks\nWHERE $__timeFilter(created_utc)",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=torrent_add` | logfmt event, origin, outcome | event=\"torrent_add\" | outcome=\"ADDED\" | origin=~\"DAILY_LINKS|FREE_SEARCH\" [$__range])) or vector(0)",
+          "legendFormat": "Picked by hand",
+          "queryType": "instant",
           "refId": "B"
         }
       ],
@@ -630,7 +642,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "The media-importer's log: \"Added … to the TV app (track …)\" and \"Removed … from the TV app (track …)\" (watched items Overlord asked it to remove). In Loki since 2026-12-04.",
+      "description": "The media-importer's statistics lines: event=sent with tv_app=added, and event=removed_from_tv_app (watched items Overlord asked it to remove). Before 2026-12-11 15:19 (the first statistics lines) search for \"to the TV app (track\" and \"from the TV app (track\".",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -697,7 +709,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"media-importer\"} |~ ` to the TV app \\(track` [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service=\"media-importer\"} | logger=\"STATS\" |= `event=sent` | logfmt event, tv_app | event=\"sent\" | tv_app=\"added\" [$__range])) or vector(0)",
           "legendFormat": "Added to the TV app",
           "queryType": "instant",
           "refId": "A"
@@ -708,7 +720,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"media-importer\"} |~ ` from the TV app \\(track` [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service=\"media-importer\"} | logger=\"STATS\" |= `event=removed_from_tv_app` | logfmt event | event=\"removed_from_tv_app\" [$__range])) or vector(0)",
           "legendFormat": "Removed from it",
           "queryType": "instant",
           "refId": "B"
@@ -722,7 +734,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Overlord's log, counted over the period: \"Restarted stalled torrent\" (the stall watchdog), \"Auto clean-up of\" (completed torrents sorted away by a rule), \"Removing torrent as malware\" and \"Pre-removing torrent as malware\", \"Refusing to add a torrent previously removed as malware\", and shows removed by the ended-show clean-up or because TVmaze no longer has them.",
+      "description": "Statistics lines, counted over the period: event=stalled_torrent_restarted (the stall watchdog), event=auto_cleanup (completed torrents sorted away by a rule), event=malware_removed (before or after the download), event=torrent_add with outcome=BLOCKED (a torrent removed as malware before, refused again), event=show_removed (ended, or gone from TVmaze). Before 2026-12-11 15:19 (the first statistics lines) search for \"Restarted stalled torrent\", \"Auto clean-up of\", \"as malware\", \"Ended cleanup: removing\".",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -825,7 +837,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"cl-media\"} |~ `Restarted stalled torrent` [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=stalled_torrent_restarted` | logfmt event | event=\"stalled_torrent_restarted\" [$__range])) or vector(0)",
           "legendFormat": "Stalled torrents restarted",
           "queryType": "instant",
           "refId": "A"
@@ -836,7 +848,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"cl-media\"} |~ `Auto clean-up of` [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=auto_cleanup` | logfmt event | event=\"auto_cleanup\" [$__range])) or vector(0)",
           "legendFormat": "Completed torrents cleaned up",
           "queryType": "instant",
           "refId": "B"
@@ -847,7 +859,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"cl-media\"} |~ `Removing torrent as malware|Pre-removing torrent as malware` [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=malware_removed` | logfmt event | event=\"malware_removed\" [$__range])) or vector(0)",
           "legendFormat": "Torrents removed as malware",
           "queryType": "instant",
           "refId": "C"
@@ -858,7 +870,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"cl-media\"} |~ `Refusing to add a torrent previously removed as malware` [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=torrent_add` | logfmt event, outcome | event=\"torrent_add\" | outcome=\"BLOCKED\" [$__range])) or vector(0)",
           "legendFormat": "Known malware refused",
           "queryType": "instant",
           "refId": "D"
@@ -869,7 +881,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"cl-media\"} |~ `Ended cleanup: removing|removing it automatically` [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=show_removed` | logfmt event | event=\"show_removed\" [$__range])) or vector(0)",
           "legendFormat": "Shows removed",
           "queryType": "instant",
           "refId": "E"
@@ -952,7 +964,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "The same log lines as above, counted per hour: work orders finished, recodes, torrents added by the auto-search (the N in its line), and files added to the TV app.",
+      "description": "The same statistics lines as above, counted per hour: event=work_order_finished, event=recode, event=torrent_add (ADDED, auto-search) and the importer's event=sent (tv_app=added).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -999,7 +1011,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"cl-media\"} |~ `Work order \\d+ finished as` [$__auto]))",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=work_order_finished` | logfmt event | event=\"work_order_finished\" [$__auto]))",
           "legendFormat": "Work orders finished",
           "queryType": "range",
           "refId": "A"
@@ -1010,7 +1022,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"cl-media\"} |~ `Recode: Completed` [$__auto]))",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=recode` | logfmt event | event=\"recode\" [$__auto]))",
           "legendFormat": "Recodes",
           "queryType": "range",
           "refId": "B"
@@ -1021,7 +1033,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(sum_over_time({service=\"cl-media\"} |~ `added torrents: \\d+` | regexp `added torrents: (?P<added>\\d+)` | keep added | unwrap added [$__auto]))",
+          "expr": "sum(count_over_time({service=\"cl-media\"} | logger=\"STATS\" |= `event=torrent_add` | logfmt event, origin, outcome | event=\"torrent_add\" | outcome=\"ADDED\" | origin=\"AUTO_SEARCH\" [$__auto]))",
           "legendFormat": "Torrents auto-added",
           "queryType": "range",
           "refId": "C"
@@ -1032,7 +1044,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"media-importer\"} |~ ` to the TV app \\(track` [$__auto]))",
+          "expr": "sum(count_over_time({service=\"media-importer\"} | logger=\"STATS\" |= `event=sent` | logfmt event, tv_app | event=\"sent\" | tv_app=\"added\" [$__auto]))",
           "legendFormat": "Added to the TV app",
           "queryType": "range",
           "refId": "D"
