@@ -523,7 +523,9 @@ evening, every container feeding it; the Mini's disk 15 % used); the manual has 
 - **2027-01-11:** measure `data/loki` again and decide on retention (decision 6). The reminder is in the manual.
 - **The first `work_order_finished` and `recode` statistics lines** (2026-12-12): check that *Activity*'s grouping
   by `result` and the recode average from `seconds` show them; only `torrent_add` was seen on 2026-12-11.
-- **The Mini's `~/scripts` has a stray local commit** (`b93a083 chmod`, 2026-05-24, only a file mode), so every
-  `git pull` there makes a merge commit. Its files equal GitHub's: `git reset --hard origin/main` there ends it.
+- ~~**The Mini's `~/scripts` has a stray local commit**~~ **Done 2026-12-11:** `git reset --hard origin/main` there
+  dropped `b93a083 chmod` (2026-05-24, only a file mode; nothing uncommitted, files equal to GitHub's), so a
+  `git pull` fast-forwards again. `mysql_backup.sh` stays non-executable, which is fine: its LaunchAgent runs it
+  with `/bin/bash`.
 - **Paperless's Postgres superuser `paperless` keeps the compose template's password**, reachable from the Mini
   itself since step 10's loopback port. Changing it means Postgres and `docker-compose.env` together.
