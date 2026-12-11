@@ -79,8 +79,9 @@ It is the owner's file, and each step below says what changes in it.
 | `grafana/datasources/*.yaml` | Loki (moved from the base folder), MySQL, Paperless Postgres |
 | `grafana/dashboards/providers.yaml` | Tells Grafana where the dashboard JSON is |
 | `grafana/dashboards/json/*.json` | One file per dashboard, each with a fixed `uid` |
-| `grafana/alerting/*.yaml` | Contact point, notification policy, alert rules |
+| `grafana/alerting/*.yaml` | `contact-points.yaml`, `policies.yaml`, and `rules-<group>.yaml` per rule group |
 | `export-dashboard.sh` | Exports a draft to `grafana/dashboards/json/<uid>.json` (decision 1) |
+| `export-alert-rules.sh` | Exports a draft rule group to `grafana/alerting/rules-<group>.yaml` (decision 1) |
 | `grafana/plugins/` | Empty (a `.gitkeep`): Grafana logs an error at start for a missing provisioning folder |
 
 `grafana/` is what is mounted as Grafana's `/etc/grafana/provisioning`.

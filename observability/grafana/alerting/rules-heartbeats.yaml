@@ -1,0 +1,238 @@
+# Alert rule group 'heartbeats', exported from the draft group 'draft-heartbeats' in Grafana's Drafts
+# folder by export-alert-rules.sh. Change the rules there and export again, rather than editing here.
+# Read only when Grafana starts: deploy with `docker compose restart grafana` in the base folder.
+apiVersion: 1
+groups:
+    - orgId: 1
+      name: heartbeats
+      folder: 'Overlord & co'
+      interval: 1m
+      rules:
+        - uid: heartbeat-cl-media
+          title: No heartbeat from cl-media
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 1800
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="cl-media"} |~ `Heartbeat\s*$` [30m])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: 'No heartbeat from cl-media for 35 minutes: is it running?'
+          labels:
+            service: cl-media
+          isPaused: false
+        - uid: heartbeat-media-importer
+          title: No heartbeat from media-importer
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 1800
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="media-importer"} |~ `Heartbeat\s*$` [30m])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: 'No heartbeat from media-importer for 35 minutes: is it running?'
+          labels:
+            service: media-importer
+          isPaused: false
+        - uid: heartbeat-sl-dashboard
+          title: No heartbeat from sl-dashboard
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 1800
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="sl-dashboard"} |~ `Heartbeat\s*$` [30m])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: 'No heartbeat from sl-dashboard for 35 minutes: is it running?'
+          labels:
+            service: sl-dashboard
+          isPaused: false
+        - uid: heartbeat-pbs
+          title: No heartbeat from pbs
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 1800
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="pbs"} |~ `Heartbeat\s*$` [30m])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: 'No heartbeat from pbs for 35 minutes: is it running?'
+          labels:
+            service: pbs
+          isPaused: false
+        - uid: heartbeat-paperless-ingest
+          title: No heartbeat from paperless-ingest
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 1800
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="paperless-ingest"} |~ `Heartbeat\s*$` [30m])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: 'No heartbeat from paperless-ingest for 35 minutes: is it running?'
+          labels:
+            service: paperless-ingest
+          isPaused: false
+        - uid: heartbeat-paperless-webserver
+          title: No heartbeat from paperless-webserver
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 1800
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="paperless-webserver"} |~ `process_mail_accounts.* succeeded` [30m])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: 'No heartbeat from paperless-webserver for 35 minutes: is it running?'
+          labels:
+            service: paperless-webserver
+          isPaused: false

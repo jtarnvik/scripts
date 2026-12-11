@@ -20,6 +20,11 @@ How the log stack runs (Loki, Grafana, Alloy, ports, macOS permission traps) is 
   (`./export-dashboard.sh draft-<uid> <uid>`) and delete the draft (decision 1 in the plan). Grafana refuses
   saves to a provisioned dashboard, so never draft under the real uid. The MCP cannot delete a dashboard: use
   `curl -X DELETE` on `/api/dashboards/uid/<uid>` with the token in `~/.config/mcp-grafana/editor-token`.
+- **Alert rules go the same way**: drafted in `Drafts` in a group `draft-<group>` with uids `draft-<uid>`,
+  exported with `./export-alert-rules.sh draft-<group> <group>` to `grafana/alerting/rules-<group>.yaml`
+  (folder *Overlord & co*), then the drafts deleted (the script's header has the curl). The contact point and
+  the notification policy hold secrets or are one tree: they are written as files directly, never drafted.
+  A heartbeat rule needs `or vector(0)`: a stopped service gives no series, and no series never fires.
 - **An Alloy change is validated before the commit and deployed at once.** Alloy is not installed on the dev
   machine: copy the file to an empty folder in `/tmp` on the Mini and run `alloy validate` on it. After the push:
   `git pull`, `alloy validate /opt/homebrew/etc/alloy`, then `curl -X POST http://127.0.0.1:9320/-/reload`
