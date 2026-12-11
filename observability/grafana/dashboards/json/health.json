@@ -36,7 +36,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "When each service last wrote a line, looking back 7 days whatever the time range. A service silent for longer is not listed. A verdict only for services that heartbeat (Paperless mail, the ingest job; the Java services from step 8). Click a service for its logs in Drilldown.",
+      "description": "Minutes since each service's last heartbeat: the line `Heartbeat` every 15 minutes (cl-media, media-importer, sl-dashboard, pbs, paperless-ingest), or for paperless-webserver its mail check every 10 minutes. Green under 20, orange from 20, red from 35 (two missed). Looks back 7 days; a service silent for longer is not listed. Click a service for its logs in Drilldown.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -50,12 +50,49 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Last line"
+              "options": "Last heartbeat"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "dateTimeFromNow"
+                "value": "m"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 20
+                    },
+                    {
+                      "color": "red",
+                      "value": 35
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "mode": "basic",
+                  "type": "color-background"
+                }
               }
             ]
           },
@@ -98,12 +135,12 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max by (service) (max_over_time({service=~\"${service:regex}\"} | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [7d])) * 1000",
+          "expr": "(${__to} - max by (service) (max_over_time({service=~\"${service:regex}\"} |~ `Heartbeat\\s*$|process_mail_accounts.* succeeded` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [7d])) * 1000) / 60000",
           "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Last line per service",
+      "title": "Last heartbeat",
       "transformations": [
         {
           "id": "labelsToFields",
@@ -127,8 +164,8 @@
               "service": 0
             },
             "renameByName": {
-              "Value": "Last line",
-              "Value #A": "Last line",
+              "Value": "Last heartbeat",
+              "Value #A": "Last heartbeat",
               "service": "Service"
             }
           }
@@ -138,8 +175,8 @@
           "options": {
             "sort": [
               {
-                "desc": false,
-                "field": "Last line"
+                "desc": true,
+                "field": "Last heartbeat"
               }
             ]
           }

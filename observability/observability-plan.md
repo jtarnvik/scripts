@@ -333,7 +333,7 @@ removed. Learned: a table fed by a Loki instant query names its value column `Va
 the legend, if the query has a legend format), so a rename or override must match that name. Kept as a first
 version; the owner will use it a while before asking for changes.
 
-### Step 8 — Heartbeats in the Java services
+### Step 8 — Heartbeats in the Java services ✅
 
 **Goal:** every Java service writes `Heartbeat` every 15 minutes, and Health shows a verdict per service.
 
@@ -346,6 +346,15 @@ Then the Health dashboard's *last line* table becomes **last heartbeat**: green 
 
 **What to review:** the job itself in one repo (the other two are copies); that the line goes through the normal
 logger and appender, not around them.
+
+**Done 2026-12-11.** Claude wrote `HeartbeatJob` (`@Scheduled(fixedRate = 15, timeUnit = MINUTES)`, `log.info
+("Heartbeat")`, the first at startup) in publicbackend, pbs, Overlord and the media-importer (which also got
+`SchedulingConfig` with `@EnableScheduling`), and a note in each repo's `CLAUDE.md`; builds and tests passed; the owner
+reviewed, committed and deployed. First heartbeats in Loki 10:30–10:38. The ingest job's heartbeat went from hourly to
+every 15 minutes (`263c547`) so one threshold fits all. Health's first panel is now **Last heartbeat**: minutes since
+each service's last `Heartbeat` (or Paperless's mail check), `(${__to} - max_over_time(… | unwrap ts [7d]) * 1000) /
+60000`, green / orange from 20 / red from 35. The line filter is `Heartbeat\s*$`: the media-importer's lines arrive
+through Loki4j with a trailing newline, which `Heartbeat$` missed.
 
 ### Step 9 — Alerts to Pushover
 
