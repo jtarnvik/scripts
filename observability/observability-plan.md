@@ -139,7 +139,7 @@ Claude:
 The owner commits and pushes; then, with the owner's go-ahead, on the Mini:
 3. `git pull` in `~/scripts`; in the compose file, replace `./grafana/provisioning:/etc/grafana/provisioning:ro`
    with `/Users/jesper/scripts/observability/grafana:/etc/grafana/provisioning:ro` (a `.bak-observability` copy
-   first); `docker compose up -d grafana`.
+   first); `docker compose up -d grafana` (add `--no-deps`: without it, Loki is restarted too).
 4. Change the panel title in the file, push, pull: the title changes in Grafana within a minute. **Docker Desktop
    file sharing is what showed Alloy stale files in October**, so this is the thing to watch. If a pull is not
    seen, the fallback is `docker compose restart grafana` as part of the deploy.
@@ -157,7 +157,7 @@ in decision 1. The base folder's `docker-compose.yml.bak-observability` and old 
 fallback. `hello` stays as a smoke test of the pipeline until Health exists (step 7), then goes. Empty
 `alerting/` and `plugins/` folders were added, since Grafana logs `level=error` for each missing one at start.
 
-### Step 3 — Keep six months of logs
+### Step 3 — Keep six months of logs ✅
 
 **Goal:** Loki keeps 183 days and answers queries over all of them.
 
@@ -168,13 +168,20 @@ With the owner's go-ahead, in `loki/loki-config.yaml` in the base folder (`.bak`
   Raising retention later (decision 6) means raising this with it.
 - `docker compose restart loki`.
 
-**Check:** `sum(count_over_time({service="cl-media"}[60d]))` is accepted, and `du -sh data/loki` is noted, to see
-the growth a month later.
+**Check:** a **range** query over 60 days, e.g. `sum(count_over_time({service="cl-media"}[1d]))` with start
+`now-60d`, is accepted, and one over 200 days is refused; `du -sh data/loki` is noted, to see the growth a month
+later. (An *instant* query with `[60d]` is no check: it has no range, so the limit never applies to it.)
 
 **What to review:** keeping data (retention, enforced by the compactor) and querying it (limits) are separate
-settings; the 30 days already lost are lost.
+settings; why an instant query gets past the limit and a dashboard does not; the 30 days already lost are lost.
 
 **Manual:** the retention bullet.
+
+**Done 2026-12-11.** `retention_period: 183d`, `max_query_length: 4416h`; validated with `loki -verify-config`
+before the restart, `loki-config.yaml.bak-observability` kept. Six months answers in 0.25 s (daily step) and 1.1 s
+(hourly, all services), so `split_queries_by_interval` stays at its default. `data/loki` was 8.8 MB holding 30 days
+(oldest line 2026-11-11). Learned: the Loki image has no `cat`, `grep` or `rm`, so checks go through Loki itself
+(`-verify-config`, `/config`); Loki takes about 35 s to be ready after a restart, and Alloy loses nothing meanwhile.
 
 ### Step 4 — Alloy's config into the repo
 
