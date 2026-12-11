@@ -393,7 +393,7 @@ not exist). No separate Loki rule: when Loki fails, every rule raises Grafana's 
 groups those by alert name into one push. Tested: a 2-minute rule on a missing service pushed to the phone, and
 pushed "OK" when pointed at pbs. The error-spike rule was left out until Health has shown what is normal.
 
-### Step 10 — Data sources for MySQL and Paperless
+### Step 10 — Data sources for MySQL and Paperless ✅
 
 **Goal:** Grafana can read `cl_prod` and Paperless's database, read only.
 
@@ -414,6 +414,19 @@ change anything); what `host.docker.internal` is.
 
 **Manual:** MySQL and Paperless sections (new user, new port).
 
+**Done 2026-12-11** (`fba677e`). Data sources *Overlord MySQL* (uid `cl-prod`, `host.docker.internal:3306`) and
+*Paperless Postgres* (uid `paperless`, `host.docker.internal:5433`), each with `maxOpenConns: 3`. The users come
+from `create-grafana-users.sh`, run by the owner on the Mini: it generates the passwords into `grafana.env`
+(never printed) and passes them over stdin. MySQL `grafana_ro@'%'`: `SELECT` on `cl_prod`, 3 connections.
+Postgres `grafana_ro`: `SELECT` on all tables and default privileges for new ones, 3 connections,
+`statement_timeout=30s`, `default_transaction_read_only=on`. Paperless's Postgres published on
+`127.0.0.1:5433` only (`docker-compose.yml.bak-grafana`; closed from the LAN, checked). Checked through Grafana:
+reads work (2,542 documents; `cl_prod` the only database visible); writes refused by both (`UPDATE command
+denied`, `read-only transaction`); a 35 s Postgres query stopped at 30 s. **MySQL has no time limit** (owner's
+choice, option 1 of 3): Grafana strips SQL comments (`SELECT /*!50000 1 + */ 1` returned 1), so a
+`MAX_EXECUTION_TIME` hint never arrives, and `init_connect` or a global limit would reach Overlord too.
+**Lesson:** `docker compose restart` keeps a container's environment; a changed `env_file` needs `up -d`.
+
 ### Step 11 — Dashboard 2: Activity, first version
 
 **Goal:** "what has happened" over a chosen period, from what exists today.
@@ -430,6 +443,8 @@ Built as a draft, reviewed, exported. Proposed panels, all verified against real
   (`torrent_choice_batch`).
 
 Each panel's description names the log line or table it reads, so a broken one can be traced.
+MySQL queries must be cheap on their own (step 10: no time limit reaches MySQL): indexed columns and
+`$__timeFilter`, tried in *Explore* first.
 
 **What to review:** `| regexp` and `| unwrap` (turning a number in a line into a value), a SQL panel with
 Grafana's time macros (`$__timeFilter`), mixing sources on one dashboard.

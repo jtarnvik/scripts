@@ -11,8 +11,8 @@
 #   (GRAFANA_MYSQL_PASSWORD, GRAFANA_PAPERLESS_PASSWORD). A missing one is
 #   generated (32 hex characters) and appended; none is ever printed.
 # - MySQL (mysql-mini): user grafana_ro@'%', SELECT on cl_prod only, at most
-#   3 connections. MySQL has no per-user statement timeout: dashboard queries
-#   carry a /*+ MAX_EXECUTION_TIME(30000) */ hint instead.
+#   3 connections. No time limit: MySQL has none per user, and Grafana strips
+#   the comments a /*+ MAX_EXECUTION_TIME */ hint would need (see mysql.yaml).
 #   It asks for the password of a MySQL user that may create users (jesper).
 # - Paperless's Postgres (paperless-db-1): role grafana_ro, SELECT on every
 #   table in public, today's and those a Paperless upgrade adds, at most
