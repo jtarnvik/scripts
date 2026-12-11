@@ -357,7 +357,7 @@ each service's last `Heartbeat` (or Paperless's mail check), `(${__to} - max_ove
 60000`, green / orange from 20 / red from 35. The line filter is `Heartbeat\s*$`: the media-importer's lines arrive
 through Loki4j with a trailing newline, which `Heartbeat$` missed.
 
-### Step 9 — Alerts to Pushover
+### Step 9 — Alerts to Pushover ✅
 
 **Goal:** a push when a heartbeat stops, when Loki stops answering, and (proposed) when errors spike.
 
@@ -380,6 +380,18 @@ gap matters is a question for the last step.
 repeat interval; why secrets are env references.
 
 **Manual:** a new *Alerts* subsection: what alerts, where, and how to silence one during maintenance.
+
+**Done 2026-12-11** (`5a77cab`, `64280f0`). `grafana.env` in the base folder (`chmod 600`) holds the Pushover keys,
+and the admin password moved there from the compose file (moved by script, never typed); the compose file loads
+it with `env_file` (backup `docker-compose.yml.bak-alerting`). Provisioning files take `$NAME`, not `$__env{NAME}`
+(that is the `.ini` syntax), and alerting files are read only at startup, so they deploy with `docker compose
+restart grafana`. The contact point and the policy are files written directly (secrets, and one tree); the rules
+were drafted in *Drafts* and exported with the new `export-alert-rules.sh`. Six rules, one per heartbeat: `sum(
+count_over_time(…[30m])) or vector(0) < 1` for 5 minutes, so a push after 35 minutes without one, matching
+Health's red; `or vector(0)` turns a stopped service's *no series* into 0 (checked against a service that does
+not exist). No separate Loki rule: when Loki fails, every rule raises Grafana's `DatasourceError`, and the policy
+groups those by alert name into one push. Tested: a 2-minute rule on a missing service pushed to the phone, and
+pushed "OK" when pointed at pbs. The error-spike rule was left out until Health has shown what is normal.
 
 ### Step 10 — Data sources for MySQL and Paperless
 
