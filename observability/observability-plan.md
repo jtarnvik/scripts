@@ -54,7 +54,7 @@ It is the owner's file, and each step below says what changes in it.
    every collector change is a reviewed commit. Loki's config and the compose file stay in the base folder
    (`/Volumes/Media/production/log-retention`): they change about once a year.
 5. **Secrets never go into git.** Data-source passwords and Pushover keys live in an env file in the base folder
-   (`chmod 600`), and the provisioning files refer to them as `$__env{NAME}`.
+   (`grafana.env`, `chmod 600`), and the provisioning files refer to them as `$NAME`.
 6. **Loki keeps six months to start with, not 30 days.** 30 days took 8.8 MB (2026-12-09), so six months of the
    Java services alone is about 55 MB. The Docker containers (step 5) and paperless-ingest (step 6) add an unknown
    amount, so the period is set short first and raised towards a year once their volume is measured (step 13).
@@ -391,7 +391,7 @@ With the owner's go-ahead:
    today. **Proposed:** publish it on `127.0.0.1` only (e.g. `127.0.0.1:5433:5432`), reached from Grafana as
    `host.docker.internal:5433`. The alternative, joining Grafana to Paperless's Docker network, would stop Grafana
    from starting whenever Paperless's stack is down. Decide at the step.
-3. Claude writes `grafana/datasources/mysql.yaml` and `paperless.yaml` with passwords as `$__env{…}` from the env
+3. Claude writes `grafana/datasources/mysql.yaml` and `paperless.yaml` with passwords as `$NAME` from the env
    file of step 9.
 
 **Check:** a test query in each from *Explore*.

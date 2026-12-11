@@ -1,0 +1,17 @@
+# Which alerts go where, and how often. One policy: everything goes to Pushover.
+# This file is the whole policy tree: provisioning it replaces anything set in the UI.
+# - group_by: one notification per rule (a Loki outage makes every rule fail at once as "DatasourceError": that
+#   is one group, so one push, not one per rule).
+# - group_wait: how long to wait for more alerts of the same group before the first push.
+# - group_interval: how long before a push about a changed group (a new alert in it, or one resolved).
+# - repeat_interval: how often an unchanged, still-firing group is pushed again.
+# Read only when Grafana starts, like the contact point.
+apiVersion: 1
+
+policies:
+  - orgId: 1
+    receiver: Pushover
+    group_by: ['grafana_folder', 'alertname']
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h

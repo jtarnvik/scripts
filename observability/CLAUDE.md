@@ -27,4 +27,9 @@ How the log stack runs (Loki, Grafana, Alloy, ports, macOS permission traps) is 
   unloaded goes live unattended at the next restart. `/-/reload` reloads on any method, a GET too.
 - **The Loki image has no shell tools** (`cat`, `grep`, `rm`): check its config with `loki -verify-config` and
   `curl http://127.0.0.1:9310/config` on the Mini.
-- **No secrets in git.** Passwords and Pushover keys are `$__env{…}` references to the env file in the base folder.
+- **No secrets in git.** Passwords and Pushover keys live in `grafana.env` in the base folder (`chmod 600`,
+  loaded by the compose file) and are written as `$NAME` in the provisioning files. `$__env{NAME}` is the
+  syntax of Grafana's own `.ini` file, not of provisioning files.
+- **Alerting files are read only at startup** (unlike dashboards): deploy them with `docker compose restart
+  grafana` in the base folder. In alerting files every `$` outside rule annotations is taken as a variable:
+  write `$$` for a literal one (e.g. `{{ $$labels.service }}` in a contact point's message).

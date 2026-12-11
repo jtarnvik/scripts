@@ -1,0 +1,15 @@
+# Where alerts go: Pushover, through the Pushover application "Grafana" (its own name and icon on the phone).
+# The two keys come from the environment: grafana.env beside the compose file in the base folder (chmod 600, not
+# in git), loaded with env_file. Alerting files take a variable as $NAME (not $__env{NAME}, which they ignore).
+# Alerting files are read only when Grafana starts, so a change here needs `docker compose restart grafana`.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Pushover
+    receivers:
+      - uid: pushover
+        type: pushover
+        settings:
+          apiToken: $PUSHOVER_APP_TOKEN
+          userKey: $PUSHOVER_USER_KEY
