@@ -37,6 +37,11 @@ It is the owner's file, and each step below says what changes in it.
    deploy) → the owner looks at it → Claude **exports it to a JSON file here** → commit → `git pull` on the Mini →
    Grafana replaces the provisioned copy → the draft is deleted. A draft never lives long, so the UI and the files
    cannot drift apart for long.
+   **A draft's uid is `draft-<uid>`**: Grafana refuses every save to a provisioned dashboard, through the API too
+   (`Cannot save provisioned dashboard`), so a change to an existing dashboard is drafted as a copy, and a draft
+   with the real uid would be taken over by the provisioned one. The export puts the real uid back, sets `id` to
+   `null` and drops `version` (Grafana's save counter). It takes the dashboard as saved, from
+   `/api/dashboards/uid/<uid>`, not the MCP's migrated view, so a diff shows only what was changed.
 2. **Claude gets write access through a separate Grafana account and a separate MCP registration in this project
    only.** The `claude-code` account (Viewer) and its registration in every project stay as they are, read only.
    A local-scope registration with the same name `grafana` overrides the user-scope one, so in this project the
@@ -74,6 +79,7 @@ It is the owner's file, and each step below says what changes in it.
 | `grafana/dashboards/providers.yaml` | Tells Grafana where the dashboard JSON is |
 | `grafana/dashboards/json/*.json` | One file per dashboard, each with a fixed `uid` |
 | `grafana/alerting/*.yaml` | Contact point, notification policy, alert rules |
+| `grafana/plugins/` | Empty (a `.gitkeep`): Grafana logs an error at start for a missing provisioning folder |
 
 `grafana/` is what is mounted as Grafana's `/etc/grafana/provisioning`.
 
@@ -117,7 +123,7 @@ with the editor token (`curl -X DELETE …/api/dashboards/uid/<uid>`, in the man
 catch-all `api` tool category. Links the MCP returns say `localhost:3000` (Grafana's `root_url` is unset). The
 "defined in multiple scopes" warning from `claude mcp list` is the intended overlap.
 
-### Step 2 — Dashboards as files: the provisioning pipeline
+### Step 2 — Dashboards as files: the provisioning pipeline ✅
 
 **Goal:** a dashboard committed here appears in Grafana after `git pull` on the Mini, and a change to it after the
 next pull, with no restart.
@@ -143,6 +149,13 @@ what the `uid` is for (stable links, and what makes the file and the Grafana cop
 directory mount and not a file mount.
 
 **Manual:** *Where things are* (provisioning now comes from `~/scripts`) and *Operating it* (deploying a dashboard).
+
+**Done 2026-12-11.** Grafana 13 kept the draft as classic v1 JSON (`isV2: false`), and the file provider took the
+export as is. The change test was picked up 3 s after the pull, with no restart: the directory mount sees new
+files at once. Saving the provisioned dashboard through the MCP was refused, which led to the `draft-<uid>` rule
+in decision 1. The base folder's `docker-compose.yml.bak-observability` and old `grafana/provisioning` are the
+fallback. `hello` stays as a smoke test of the pipeline until Health exists (step 7), then goes. Empty
+`alerting/` and `plugins/` folders were added, since Grafana logs `level=error` for each missing one at start.
 
 ### Step 3 — Keep six months of logs
 
@@ -222,7 +235,9 @@ whether any container is too chatty.
 
 **Goal:** one page answering "is anything wrong?".
 
-Built as a draft, reviewed on screen, then exported (decision 1). Proposed panels, settled at review:
+Built as a draft, reviewed on screen, then exported (decision 1). **First:** a small `export-dashboard.sh
+<draft-uid> <uid>` that does the export of decision 1 the same way every time, and deletes `hello`. Proposed
+panels, settled at review:
 - **Last line per service**, as a table: minutes since each service's latest line. Until the heartbeats exist
   (step 8) it is information, not a verdict.
 - **Errors and warnings over time**, per service (stacked bars, one bar per hour).
