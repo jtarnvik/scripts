@@ -16,10 +16,10 @@ How the log stack runs (Loki, Grafana, Alloy, ports, macOS permission traps) is 
   Reading (SSH, `docker ps`/`logs`, Loki queries) does not. SSH: `ssh jesper@192.168.1.204`, with
   `export PATH=/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH;` first.
 - **Files here are the source of truth.** Build and change dashboards through the Grafana MCP in the `Drafts`
-  folder, with uid `draft-<uid>`, then export them to `grafana/dashboards/json/` with the real uid and delete the
-  draft (decision 1 in the plan). Grafana refuses saves to a provisioned dashboard, so never draft under the real
-  uid. The MCP cannot delete a dashboard: use `curl -X DELETE` on `/api/dashboards/uid/<uid>` with the token in
-  `~/.config/mcp-grafana/editor-token`.
+  folder, with uid `draft-<uid>`, then export them to `grafana/dashboards/json/` with the real uid
+  (`./export-dashboard.sh draft-<uid> <uid>`) and delete the draft (decision 1 in the plan). Grafana refuses
+  saves to a provisioned dashboard, so never draft under the real uid. The MCP cannot delete a dashboard: use
+  `curl -X DELETE` on `/api/dashboards/uid/<uid>` with the token in `~/.config/mcp-grafana/editor-token`.
 - **An Alloy change is validated before the commit and deployed at once.** Alloy is not installed on the dev
   machine: copy the file to an empty folder in `/tmp` on the Mini and run `alloy validate` on it. After the push:
   `git pull`, `alloy validate /opt/homebrew/etc/alloy`, then `curl -X POST http://127.0.0.1:9320/-/reload`

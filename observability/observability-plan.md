@@ -80,6 +80,7 @@ It is the owner's file, and each step below says what changes in it.
 | `grafana/dashboards/providers.yaml` | Tells Grafana where the dashboard JSON is |
 | `grafana/dashboards/json/*.json` | One file per dashboard, each with a fixed `uid` |
 | `grafana/alerting/*.yaml` | Contact point, notification policy, alert rules |
+| `export-dashboard.sh` | Exports a draft to `grafana/dashboards/json/<uid>.json` (decision 1) |
 | `grafana/plugins/` | Empty (a `.gitkeep`): Grafana logs an error at start for a missing provisioning folder |
 
 `grafana/` is what is mounted as Grafana's `/etc/grafana/provisioning`.
@@ -304,7 +305,7 @@ not rotated and need not be (about 350 KB a year). Alloy reads it as `service="p
 line, a traceback as one entry, lines older than 167 h dropped; a dry run on a copy with sample lines came first.
 The first heartbeat reached Loki at 09:55:19, a minute after the deploy.
 
-### Step 7 — Dashboard 1: Health
+### Step 7 — Dashboard 1: Health ✅
 
 **Goal:** one page answering "is anything wrong?".
 
@@ -320,6 +321,17 @@ panels, settled at review:
 
 **What to review:** a LogQL metric query (`count_over_time`, `sum by`), dashboard variables, and how the panel's
 time range relates to the `[1h]` in a query.
+
+**Done 2026-12-11.** `export-dashboard.sh` written (refuses a draft uid without `draft-`, a real uid with it, and an
+unknown draft). `health.json` in *Overlord & co*, six panels: last line per service (an instant query over a fixed
+7 days, `max_over_time` of each line's timestamp via `label_format ts={{ __timestamp__ | unixEpoch }}` and
+`unwrap`, shown as "x minutes ago"), errors and warnings per hour (`detected_level`, min interval 1 h), activity
+per hour (status history, an empty cell = a silent hour), the 20 most frequent errors in the time range (numbers,
+ids and timestamps stripped with `regexReplaceAll` in `label_format`), and the latest errors and warnings. A service
+selector (`${service:regex}`, All = `.+`) drives every panel; services and bars link to Logs Drilldown. `hello`
+removed. Learned: a table fed by a Loki instant query names its value column `Value #A` after the merge (or after
+the legend, if the query has a legend format), so a rename or override must match that name. Kept as a first
+version; the owner will use it a while before asking for changes.
 
 ### Step 8 — Heartbeats in the Java services
 
