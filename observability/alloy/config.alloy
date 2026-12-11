@@ -1,0 +1,122 @@
+// Tails the live log file of each service and ships it to Loki.
+//
+// Only the live file is read, never the rolled ones (application.2026-10-20.0.log,
+// publicbackend.log.2026-10-20.0.gz): at midnight the live file is renamed into
+// a rolled one, so reading those too would send every line twice.
+
+// Alloy's own log goes to /opt/homebrew/var/log/alloy.err.log (Homebrew service).
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+// ---------- cl-media ----------
+local.file_match "cl_media" {
+  path_targets = [{
+    __path__ = "/Volumes/Media/production/cl-media/deployment/bin/logs/application.log",
+    service  = "cl-media",
+  }]
+  sync_period = "5s"
+}
+
+loki.source.file "cl_media" {
+  targets    = local.file_match.cl_media.targets
+  forward_to = [loki.process.cl_media.receiver]
+}
+
+// Format: 2026-10-21 01:49:55.778  INFO 14030 --- [   scheduling-1] c.t.overlord.service.TVShowService : message
+loki.process "cl_media" {
+  // A new entry starts at a timestamp. Everything else (stack traces,
+  // the MP4 atom dump) is glued onto the previous entry.
+  stage.multiline {
+    firstline     = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}`
+    max_wait_time = "3s"
+    max_lines     = 1000
+  }
+
+  stage.regex {
+    expression = `^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\s+(?P<level>[A-Z]+)\s+\d+\s+---\s+\[\s*(?P<thread>[^\]]+?)\]\s+(?P<logger>\S+)\s*:`
+  }
+
+  // No zone in the line, so it is read as Swedish local time.
+  stage.timestamp {
+    source   = "ts"
+    format   = "2006-01-02 15:04:05.000"
+    location = "Europe/Stockholm"
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  stage.structured_metadata {
+    values = { thread = "", logger = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+// ---------- sl-dashboard ----------
+local.file_match "sl_dashboard" {
+  path_targets = [{
+    __path__ = "/Volumes/Media/production/publicbackend/deployment/logs/publicbackend.log",
+    service  = "sl-dashboard",
+  }]
+  sync_period = "5s"
+}
+
+loki.source.file "sl_dashboard" {
+  targets    = local.file_match.sl_dashboard.targets
+  forward_to = [loki.process.sl_dashboard.receiver]
+}
+
+// Format: 2026-10-21T05:00:00.356+02:00  INFO 29387 --- [publicbackend] [scheduling-3] c.t.p.c.p.i.scheduled.GtfsDownloadJob : message
+loki.process "sl_dashboard" {
+  stage.multiline {
+    firstline     = `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}`
+    max_wait_time = "3s"
+    max_lines     = 1000
+  }
+
+  stage.regex {
+    expression = `^(?P<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2})\s+(?P<level>[A-Z]+)\s+\d+\s+---\s+\[[^\]]*\]\s+\[\s*(?P<thread>[^\]]+?)\]\s+(?P<logger>\S+)\s*:`
+  }
+
+  // The line carries its own offset (+02:00 / +01:00), so no location needed.
+  stage.timestamp {
+    source = "ts"
+    format = "2006-01-02T15:04:05.000Z07:00"
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  stage.structured_metadata {
+    values = { thread = "", logger = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+// ---------- pbs ----------
+// Same Spring Boot 4 file format as publicbackend, so it reuses the sl_dashboard parser.
+local.file_match "pbs" {
+  path_targets = [{
+    __path__ = "/Volumes/Media/production/priceengine-bill-splitter/deployment/logs/pbs.log",
+    service  = "pbs",
+  }]
+  sync_period = "5s"
+}
+
+loki.source.file "pbs" {
+  targets    = local.file_match.pbs.targets
+  forward_to = [loki.process.sl_dashboard.receiver]
+}
+
+// ---------- Output ----------
+loki.write "local" {
+  endpoint {
+    url = "http://127.0.0.1:9310/loki/api/v1/push"
+  }
+}
