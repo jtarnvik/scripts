@@ -281,7 +281,7 @@ to the image's version (v0.22.2035; YTS failed), so it is updated through its AP
 is lost, which costs nothing, since `jesper` has every privilege root has. The manual got *Docker containers —
 how each is defined*, a *Jackett* section and container details for MySQL, FlareSolverr and Paperless.
 
-### Step 6 — The Paperless ingest log, with a heartbeat
+### Step 6 — The Paperless ingest log, with a heartbeat ✅
 
 **Goal:** the ingest job's events (uploaded, consumed, refused, alerts) are in Loki, and its being alive can be seen.
 
@@ -297,6 +297,12 @@ how each is defined*, a *Jackett* section and container details for MySQL, Flare
 **What to review:** a parser for a format of our own; why the hourly heartbeat lives in the script and not in launchd.
 
 **Manual:** *Services feeding it*; `paperless-ingest/CLAUDE.md` gets the heartbeat.
+
+**Done 2026-12-11** (`23428d9`). Every line is `[time] LEVEL message` (INFO/WARN/ERROR; the wrapper's too), and
+`Heartbeat` is logged at most once an hour after a run that did not crash, its time kept in `state.json`. The log is
+not rotated and need not be (about 350 KB a year). Alloy reads it as `service="paperless-ingest"`, time from the
+line, a traceback as one entry, lines older than 167 h dropped; a dry run on a copy with sample lines came first.
+The first heartbeat reached Loki at 09:55:19, a minute after the deploy.
 
 ### Step 7 — Dashboard 1: Health
 
