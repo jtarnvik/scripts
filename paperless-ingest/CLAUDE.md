@@ -220,14 +220,16 @@ Every alert is also written to the log as `ERROR Alert: …`; a failed send as `
 | `WARN` | One file went wrong (`Consumption failed`, `Not a document`, `Refused`; each followed by an alert), or a run stopped to retry (`Paperless unreachable`, `Interrupted system call`) |
 | `ERROR` | `Alert: …` (every Pushover alert), `Folder missing`, `Paperless refused the token`, `Pushover notification failed`, `Unexpected failure` (followed by the traceback), and the wrapper's `Config file not found` |
 
-- **`Heartbeat`, once an hour**, after a run that did not crash (`log_heartbeat`). The job is silent when there is
+- **`Heartbeat`, every 15 minutes**, after a run that did not crash (`log_heartbeat`). The job is silent when there is
   nothing to do, so without it a quiet job and a dead one look the same. The time of the last one is in
-  `state.json` (`heartbeat`), which is therefore written once an hour. A script that crashes on every run stops
+  `state.json` (`heartbeat`), which is therefore written every 15 minutes. A script that crashes on every run stops
   heartbeating, besides alerting.
 - **It is read into Loki** by Alloy as `service="paperless-ingest"`, with `level` as a label and a traceback as one
   entry (`observability/alloy/config.alloy` in this repo). So a new kind of line needs a level, and the format
   `[time] LEVEL message` must stay: it is what Alloy parses.
-- **Not rotated:** about 50 lines in its first five weeks, plus 24 heartbeats a day, about 350 KB a year.
+- **Not rotated:** about 50 lines in its first five weeks, plus 96 heartbeats a day, about 1.4 MB a year.
+- **Why 15 minutes** (hourly until later on 2026-12-11): the Java services' heartbeats come every 15 minutes, so
+  one threshold on the Grafana *Health* dashboard and one alert rule fit them all.
 - Read it without the heartbeats: `grep -v Heartbeat ~/scripts/paperless-ingest/paperless_ingest.log | tail`.
 
 ---
@@ -281,7 +283,7 @@ seconds) to follow up. A port nobody listens on in `PAPERLESS_URL` gives the unr
 - The original filename in Paperless keeps Hazel's ` (1)`; only the title drops it.
 - A document with no date in its name or content gets the upload date.
 - Nothing is logged on a run with nothing to do, so the 60-second timer does not fill the log, apart from the
-  hourly `Heartbeat` (see The log).
+  `Heartbeat` every 15 minutes (see The log).
 - A new document is uploaded within a minute of iCloud syncing it to the Mini, and the file is deleted a minute
   later, once the follow-up sees it consumed (step 6 of the plan, 2026-11-04: about 1.5 minutes from `Införda` to
   Paperless).

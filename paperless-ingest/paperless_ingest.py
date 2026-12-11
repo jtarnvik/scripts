@@ -24,7 +24,7 @@ token, a missing folder, a file still downloading after 30 minutes, an upload no
 Conditions that persist are reported once, and again only after they have cleared.
 
 Each log line is `[YYYY-MM-DD HH:MM:SS] LEVEL message`, LEVEL being INFO, WARN or ERROR; Alloy reads the file into
-Loki as service="paperless-ingest" (scripts repo, observability/). Once an hour, after a run that did not crash, the
+Loki as service="paperless-ingest" (scripts repo, observability/). Every 15 minutes, after a run that did not crash, the
 line `Heartbeat` shows that the job is alive although it is quiet when there is nothing to do.
 
 Python 3.9 (macOS's /usr/bin/python3), standard library only.
@@ -50,7 +50,8 @@ UNREACHABLE_ALERT_SECONDS = 30 * 60
 INTERRUPTED_ALERT_SECONDS = 30 * 60
 DOWNLOADING_ALERT_SECONDS = 30 * 60
 PENDING_ALERT_SECONDS = 24 * 60 * 60
-HEARTBEAT_SECONDS = 60 * 60
+# Every 15 minutes, like the Java services' heartbeats, so one threshold fits them all on the Health dashboard
+HEARTBEAT_SECONDS = 15 * 60
 
 # st_flags bit for an iCloud file whose content is not on disk yet (<sys/stat.h>)
 SF_DATALESS = 0x40000000
@@ -357,9 +358,9 @@ def run(settings: Settings, state: State, notifier: Notifier) -> None:
 
 
 def log_heartbeat(state: State) -> None:
-    """Logs `Heartbeat` at most once an hour, so that a quiet job can be told from a dead one (observability plan,
+    """Logs `Heartbeat` at most every 15 minutes, so that a quiet job can be told from a dead one (observability plan,
     decision 7). Called only after a run that did not crash. The time is kept in state.json, which is then written
-    once an hour; the idle runs in between still write nothing."""
+    every 15 minutes; the idle runs in between still write nothing."""
     if time.time() - state.data.get("heartbeat", 0) >= HEARTBEAT_SECONDS:
         log("Heartbeat")
         state.data["heartbeat"] = int(time.time())

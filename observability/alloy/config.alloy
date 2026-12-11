@@ -127,7 +127,7 @@ loki.source.file "pbs" {
 
 // ---------- paperless-ingest ----------
 // The Paperless ingest job (scripts repo, paperless-ingest/), run by launchd every minute. Its log is
-// on the internal disk, so it needs no Removable Volumes grant. Quiet when idle, apart from an hourly
+// on the internal disk, so it needs no Removable Volumes grant. Quiet when idle, apart from a 15-minute
 // "Heartbeat". Not rotated: launchd appends to it.
 local.file_match "paperless_ingest" {
   path_targets = [{
