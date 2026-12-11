@@ -1,6 +1,6 @@
 # Observability Plan — dashboards, heartbeats and alerts
 
-*Written 2026-12-09. Each step is marked ✅ when it is done and reviewed.*
+*Written 2026-12-09. Each step is marked ✅ when it is done and reviewed. **All done 2026-12-11**; the plan stays as the record of the decisions.*
 
 The Mini already collects the logs of every Java service in Loki, and Grafana shows them, but there are no
 dashboards and no alerts. This plan adds:
@@ -497,7 +497,7 @@ Spring Boot's line prefix without an error (checked on 20 heartbeat lines each; 
 names the old sentence for a search. Checked with a real line: `torrent_add` (panel and timeline). The other events'
 queries run and return 0; the result grouping and the recode average await their first real lines.
 
-### Step 13 — Wrap up
+### Step 13 — Wrap up ✅
 
 - The manual's *Log retention* section is read through and brought up to date (it has been edited step by step).
 - This folder's `CLAUDE.md` describes the finished setup and the draft-and-export loop; this plan is marked done.
@@ -505,3 +505,25 @@ queries run and return 0; the result grouping and the recode average await their
   Pushover from Grafana, like raid-watch's weekly heartbeat, so a missing one is noticed).
 - **The Mini's disk and the retention period:** check `data/loki` a month after step 3 and step 5 against the
   estimate, and decide whether to raise retention from six months towards a year (decision 6).
+
+**Done 2026-12-11** (`b8a095c` and the commit marking this). **Who watches the watcher: a dead man's switch** (the
+owner's choice). The rule `Watchdog` (`rules-watchdog.yaml`) always fires while Grafana can ask Loki (`vector(1)`);
+a route on `watchdog=true` sends it only to the webhook contact point `healthchecks.io`, every 5 minutes; the
+check `grafana-mini` there (owner's account, period 10 min, grace 10 min) pushes through healthchecks.io's own
+Pushover integration when the pings stop. The ping URL is `HEALTHCHECKS_PING_URL` in `grafana.env`. On a Loki
+error the rule turns Normal (`execErrState: OK`), not Error, so no `DatasourceError` with its label keeps pinging.
+Written as a file, not drafted: a draft fires at once and would have gone to the phone. First ping 18:15:07,
+received (owner checked). **UptimeRobot stays:** it is the only check of the public path (DNS, Cloudflare, the
+router, Caddy); the manual's *Monitoring* now sets the three monitors side by side. The manual's *Log retention*
+was read through (30 days → 183 where stale, the Watchdog in *Alerts*, today's *Last updated* entries folded into
+one), and this folder's `CLAUDE.md` rewritten for the finished setup. **Loki's size baseline: 10 MB** (2026-12-11
+evening, every container feeding it; the Mini's disk 15 % used); the manual has the reminder.
+
+**Left open, each small:**
+- **2027-01-11:** measure `data/loki` again and decide on retention (decision 6). The reminder is in the manual.
+- **The first `work_order_finished` and `recode` statistics lines** (2026-12-12): check that *Activity*'s grouping
+  by `result` and the recode average from `seconds` show them; only `torrent_add` was seen on 2026-12-11.
+- **The Mini's `~/scripts` has a stray local commit** (`b93a083 chmod`, 2026-05-24, only a file mode), so every
+  `git pull` there makes a merge commit. Its files equal GitHub's: `git reset --hard origin/main` there ends it.
+- **Paperless's Postgres superuser `paperless` keeps the compose template's password**, reachable from the Mini
+  itself since step 10's loopback port. Changing it means Postgres and `docker-compose.env` together.
