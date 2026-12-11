@@ -209,7 +209,7 @@ restart: all three files tailed, 9 components healthy, the cl-media count check 
 `alloy validate` replaced `alloy fmt`, which would only turn the indentation into tabs. Learned: `/-/reload`
 reloads on a plain GET too.
 
-### Step 5 — The Docker containers' logs
+### Step 5 — The Docker containers' logs ✅
 
 **Goal:** every container on the Mini logs into Loki with the same labels as the Java services.
 
@@ -230,6 +230,14 @@ whether any container is too chatty.
 
 **Manual:** *Services feeding it* gets the containers; *Paperless* loses "Paperless does not feed Loki".
 
+**Done 2026-12-11** (`d2db602`). Every container but Jackett (see step 5b), `service` without compose's `-1`. A
+`level` label is parsed for paperless-webserver, paperless-db, gluetun, mysql-mini and Transmission and mapped to
+the Java services' words; the others rely on `detected_level` (`unknown` for Valkey). Lines older than 167 h are
+dropped in Alloy: the first read took 288,946 lines and kept 9,048, a week. Counts per container in Loki matched
+`docker logs` exactly. A dry run with `loki.echo` in a throwaway Alloy came first. Learned: a first read's old
+lines can stay invisible for about 30 minutes (gluetun's three `ERROR`s did: Loki answers for anything older than
+3 h from disk only); a very long query makes Loki log a warning per one-hour piece (1,337 for a 400-day search).
+
 ### Step 5b — Log rotation for the containers
 
 *Added 2026-12-11, at the owner's request, from what step 5 found.*
@@ -244,6 +252,12 @@ Grafana and Loki use Docker's `local` driver, which rotates by default.
 
 **Only after step 5 is verified:** a new log setting means recreating the container, which throws its Docker log
 away. Loki holds the lines by then (the last seven days and everything after).
+
+**Jackett first, and it is more than tidying:** its Docker log cannot be read forwards past 2026-02-26 (a day of
+262,850 lines; reading from the start stops there, only `--tail` reaches today), so Alloy's Docker source, which
+reads forwards, can never collect it. Step 5 leaves it out with `discovery.relabel "without_jackett"` in
+`alloy/config.alloy`; once Jackett is recreated with a new, rotated log, that rule goes and Jackett's `level` is
+checked like the others'. Its lines from before the recreate are not in Loki and are lost with the old log.
 
 1. Per compose project (or `docker run` command, where a container has no compose file), with the owner's
    go-ahead: a `.bak-observability` copy first, then `logging: {driver: json-file, options: {max-size: 10m,
