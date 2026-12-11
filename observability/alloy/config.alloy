@@ -1,4 +1,5 @@
-// Tails the live log file of each service and ships it to Loki.
+// Ships the Mini's logs to Loki: the live log file of each Java service, and the
+// output of every Docker container (since 2026-12-11).
 //
 // Only the live file is read, never the rolled ones (application.2026-10-20.0.log,
 // publicbackend.log.2026-10-20.0.gz): at midnight the live file is renamed into
@@ -122,6 +123,168 @@ local.file_match "pbs" {
 loki.source.file "pbs" {
   targets    = local.file_match.pbs.targets
   forward_to = [loki.process.sl_dashboard.receiver]
+}
+
+// ---------- Docker containers ----------
+// Every container's output (what `docker logs` shows), read through Docker's API, not through
+// file sharing. A container started later is found within 30 seconds.
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "30s"
+}
+
+// service = the container's name, without Docker's leading slash and compose's replica
+// number: /paperless-db-1 -> paperless-db, /mysql-mini -> mysql-mini.
+discovery.relabel "containers" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.+?)(-[0-9]+)?"
+    target_label  = "service"
+  }
+}
+
+// Jackett is left out until it is recreated (plan, step 5b). Its Docker log, a million lines since
+// 2025, cannot be read forwards past 2026-02-26 (only backwards, as `docker logs --tail` does), and
+// this source always reads forwards from a point in time, so it would never reach today's lines.
+discovery.relabel "without_jackett" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/jackett"
+    action        = "drop"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.without_jackett.output
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.containers.receiver]
+}
+
+// Each line keeps Docker's timestamp (when it was written); the formats are not parsed for it.
+// A level is parsed only where Loki's own guess (detected_level) would be wrong or missing;
+// the other containers write logfmt, JSON or a plain INFO/WARN that Loki recognises.
+// Lines without a level (start-up banners, tracebacks' inner lines) get no level label.
+loki.process "containers" {
+  // Loki refuses lines more than 7 days old (reject_old_samples_max_age). Dropping them here
+  // keeps a container's first read quiet: Jackett alone held a million lines from 2025.
+  // One hour short of Loki's limit, so a line at the edge is not refused on its way.
+  stage.drop {
+    older_than          = "167h"
+    drop_counter_reason = "older_than_loki_accepts"
+  }
+
+  // [2026-12-11 07:51:00,006] [INFO] [celery.beat] message   (Python: a traceback is one entry)
+  stage.match {
+    selector = `{service="paperless-webserver"}`
+
+    stage.multiline {
+      firstline     = `^\[\d{4}-\d{2}-\d{2} `
+      max_wait_time = "3s"
+      max_lines     = 1000
+    }
+
+    stage.regex {
+      expression = `^\[\d{4}-\d{2}-\d{2} [\d:,]+\] \[(?P<level>[A-Z]+)\]`
+    }
+  }
+
+  // 2026-12-11T07:15:00+01:00 INFO [http server] message
+  stage.match {
+    selector = `{service="gluetun"}`
+
+    stage.regex {
+      expression = `^\d{4}-\d{2}-\d{2}T\S+ (?P<level>DEBUG|INFO|WARN|ERROR) `
+    }
+  }
+
+  // 2025-06-22T12:58:40.696464Z 0 [Warning] [MY-010159] [Server] message
+  // 2025-06-22 12:58:40+00:00 [Note] [Entrypoint]: message
+  stage.match {
+    selector = `{service="mysql-mini"}`
+
+    stage.regex {
+      expression = `^\d{4}-\d{2}-\d{2}[T ]\S+ (?:\d+ )?\[(?P<level>System|Note|Warning|ERROR|Error)\]`
+    }
+  }
+
+  // [2026-12-11T06:23:44.153+0100] inf message (torrent.cc:800)   (a torrent's name may say "Error")
+  stage.match {
+    selector = `{service="transmission"}`
+
+    stage.regex {
+      expression = `^\[\d{4}-\d{2}-\d{2}T\S+\] (?P<level>trc|dbg|inf|wrn|err|crt) `
+    }
+  }
+
+  // 2026-12-11 06:36:01.168 UTC [30] LOG:  message   (Postgres)
+  stage.match {
+    selector = `{service="paperless-db"}`
+
+    stage.regex {
+      expression = `^\d{4}-\d{2}-\d{2} [\d:.]+ \S+ \[\d+\] (?P<level>DEBUG|LOG|INFO|NOTICE|WARNING|ERROR|FATAL|PANIC)\d?:`
+    }
+  }
+
+  // Only set when a regex above found one.
+  stage.labels {
+    values = { level = "" }
+  }
+
+  // The containers' own words for a level, as the Java services write them.
+  stage.match {
+    selector = `{level=~"inf|LOG|NOTICE|Note|System"}`
+
+    stage.static_labels {
+      values = { level = "INFO" }
+    }
+  }
+
+  stage.match {
+    selector = `{level=~"wrn|WARNING|Warning"}`
+
+    stage.static_labels {
+      values = { level = "WARN" }
+    }
+  }
+
+  stage.match {
+    selector = `{level=~"err|Error"}`
+
+    stage.static_labels {
+      values = { level = "ERROR" }
+    }
+  }
+
+  stage.match {
+    selector = `{level=~"crt|CRITICAL|PANIC"}`
+
+    stage.static_labels {
+      values = { level = "FATAL" }
+    }
+  }
+
+  stage.match {
+    selector = `{level="dbg"}`
+
+    stage.static_labels {
+      values = { level = "DEBUG" }
+    }
+  }
+
+  stage.match {
+    selector = `{level="trc"}`
+
+    stage.static_labels {
+      values = { level = "TRACE" }
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
 }
 
 // ---------- Output ----------

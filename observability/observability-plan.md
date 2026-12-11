@@ -230,6 +230,33 @@ whether any container is too chatty.
 
 **Manual:** *Services feeding it* gets the containers; *Paperless* loses "Paperless does not feed Loki".
 
+### Step 5b — Log rotation for the containers
+
+*Added 2026-12-11, at the owner's request, from what step 5 found.*
+
+**Goal:** no container's Docker log grows without limit, and each container's settings are written down so it can
+be recreated.
+
+Found in step 5: Jackett, mysql-mini, FlareSolverr and all five Paperless containers use the `json-file` driver
+with no `max-size`, so their logs inside Docker Desktop's VM only grow (Jackett: about a million lines since
+2025-06; Paperless: 266,000 in five weeks). Transmission and gluetun already have `max-size: 10m`, `max-file: 3`;
+Grafana and Loki use Docker's `local` driver, which rotates by default.
+
+**Only after step 5 is verified:** a new log setting means recreating the container, which throws its Docker log
+away. Loki holds the lines by then (the last seven days and everything after).
+
+1. Per compose project (or `docker run` command, where a container has no compose file), with the owner's
+   go-ahead: a `.bak-observability` copy first, then `logging: {driver: json-file, options: {max-size: 10m,
+   max-file: "3"}}` (Transmission's values), `docker compose up -d <service>` one container at a time.
+2. **Check:** `docker inspect -f '{{.HostConfig.LogConfig}}'` shows the options; the service answers; Alloy picks up
+   the recreated container (its id changes) and its lines keep arriving in Loki.
+
+**What to review:** where Docker keeps a container's log and why it is lost on recreate; `json-file` vs. `local`.
+
+**Manual:** for **each container**, its section gets what is needed to recreate it: where its compose file (or
+`docker run` command) is, image and tag, ports, volumes, environment (secrets named, not written), network, and the
+log settings.
+
 ### Step 6 — The Paperless ingest log, with a heartbeat
 
 **Goal:** the ingest job's events (uploaded, consumed, refused, alerts) are in Loki, and its being alive can be seen.
