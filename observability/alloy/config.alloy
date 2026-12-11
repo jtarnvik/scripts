@@ -4,6 +4,16 @@
 // publicbackend.log.2026-10-20.0.gz): at midnight the live file is renamed into
 // a rolled one, so reading those too would send every line twice.
 
+// This file and extra-args.txt beside it live in the scripts repo (observability/alloy); on the Mini,
+// /opt/homebrew/etc/alloy/config.alloy and extra-args.txt are symlinks to ~/scripts/observability/alloy.
+// Deploy a change at once, never leave it pulled but not loaded:
+//   git pull in ~/scripts, then alloy validate /opt/homebrew/etc/alloy,
+//   then curl -X POST http://127.0.0.1:9320/-/reload (this file) or
+//   brew services restart grafana/grafana/alloy (extra-args.txt: flags are only read at start).
+// extra-args.txt holds Alloy's flags, one per line, and cannot hold comments:
+//   --server.http.listen-addr=0.0.0.0:9320   the UI and /metrics on the LAN
+//   --disable-reporting                      no usage reports to Grafana Labs
+
 // Alloy's own log goes to /opt/homebrew/var/log/alloy.err.log (Homebrew service).
 logging {
   level  = "info"
