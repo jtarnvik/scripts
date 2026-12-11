@@ -238,7 +238,7 @@ dropped in Alloy: the first read took 288,946 lines and kept 9,048, a week. Coun
 lines can stay invisible for about 30 minutes (gluetun's three `ERROR`s did: Loki answers for anything older than
 3 h from disk only); a very long query makes Loki log a warning per one-hour piece (1,337 for a 400-day search).
 
-### Step 5b — Log rotation for the containers
+### Step 5b — Log rotation for the containers ✅
 
 *Added 2026-12-11, at the owner's request, from what step 5 found.*
 
@@ -270,6 +270,16 @@ checked like the others'. Its lines from before the recreate are not in Loki and
 **Manual:** for **each container**, its section gets what is needed to recreate it: where its compose file (or
 `docker run` command) is, image and tag, ports, volumes, environment (secrets named, not written), network, and the
 log settings.
+
+**Done 2026-12-11.** Jackett, mysql-mini and FlareSolverr got compose files in
+`/Volumes/Media/production/<name>/` (from `docker inspect`, kept beside them; bind mounts with
+`create_host_path: false`); Paperless's five containers a shared `x-logging`. All eight log with `local`,
+3 × 10 MB. Each old container was renamed, not removed, until its successor checked out. Same images, no data
+lost; MySQL stopped with `-t 60` (clean in 4 s), Overlord and publicbackend reconnected by themselves. Jackett's
+exclusion rule went (`a529bd8`) and its level is parsed. Learned: a recreate sends Jackett's self-updated app back
+to the image's version (v0.22.2035; YTS failed), so it is updated through its API at once; MySQL's root password
+is lost, which costs nothing, since `jesper` has every privilege root has. The manual got *Docker containers —
+how each is defined*, a *Jackett* section and container details for MySQL, FlareSolverr and Paperless.
 
 ### Step 6 — The Paperless ingest log, with a heartbeat
 
