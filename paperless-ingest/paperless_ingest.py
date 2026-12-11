@@ -23,6 +23,10 @@ Pushover only when something needs attention: a failed file, Paperless unreachab
 token, a missing folder, a file still downloading after 30 minutes, an upload not consumed within 24 hours.
 Conditions that persist are reported once, and again only after they have cleared.
 
+Each log line is `[YYYY-MM-DD HH:MM:SS] LEVEL message`, LEVEL being INFO, WARN or ERROR; Alloy reads the file into
+Loki as service="paperless-ingest" (scripts repo, observability/). Once an hour, after a run that did not crash, the
+line `Heartbeat` shows that the job is alive although it is quiet when there is nothing to do.
+
 Python 3.9 (macOS's /usr/bin/python3), standard library only.
 """
 
@@ -46,6 +50,7 @@ UNREACHABLE_ALERT_SECONDS = 30 * 60
 INTERRUPTED_ALERT_SECONDS = 30 * 60
 DOWNLOADING_ALERT_SECONDS = 30 * 60
 PENDING_ALERT_SECONDS = 24 * 60 * 60
+HEARTBEAT_SECONDS = 60 * 60
 
 # st_flags bit for an iCloud file whose content is not on disk yet (<sys/stat.h>)
 SF_DATALESS = 0x40000000
@@ -56,8 +61,9 @@ REQUIRED_SETTINGS = (
 )
 
 
-def log(message: str) -> None:
-    print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {message}", flush=True)
+def log(message: str, level: str = "INFO") -> None:
+    """level: INFO, WARN (something went wrong with one file, or is retried) or ERROR (needs attention)."""
+    print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {level} {message}", flush=True)
 
 
 # ── Settings ──────────────────────────────────────────────────────────────────
@@ -67,7 +73,8 @@ class Settings:
     def __init__(self) -> None:
         missing = [name for name in REQUIRED_SETTINGS if not os.environ.get(name)]
         if missing:
-            raise SystemExit(f"ERROR: Missing required config variables: {' '.join(missing)}")
+            log(f"Missing required config variables: {' '.join(missing)}", "ERROR")
+            raise SystemExit(1)
 
         self.paperless_url = os.environ["PAPERLESS_URL"].rstrip("/")
         self.token_file = os.path.expanduser(os.environ["PAPERLESS_TOKEN_FILE"])
@@ -140,7 +147,7 @@ class Notifier:
 
     def send(self, title: str, message: str, priority: int) -> None:
         """priority: 0 = normal, 1 = high. A failed send is logged, so that a broken token does not look like silence."""
-        log(f"Alert: {title}: {message}".replace("\n", " | "))
+        log(f"Alert: {title}: {message}".replace("\n", " | "), "ERROR")
         body = urllib.parse.urlencode({
             "token": self.settings.pushover_api_token,
             "user": self.settings.pushover_user_key,
@@ -151,7 +158,7 @@ class Notifier:
         try:
             urllib.request.urlopen("https://api.pushover.net/1/messages.json", data=body, timeout=30).read()
         except Exception as error:
-            log(f"ERROR: Pushover notification failed: {error}")
+            log(f"Pushover notification failed: {error}", "ERROR")
 
     def send_once(self, key: str, title: str, message: str, priority: int) -> None:
         """Sends an alert for a lasting condition, unless one was already sent for it."""
@@ -209,7 +216,7 @@ def follow_up_pending(settings: Settings, state: State, notifier: Notifier, pape
             failed_name = move_to_failed(settings, path, name)
             os.rmdir(task_dir)
             state.clear(key)
-            log(f"Consumption failed: {name} ({reason}) -> _paperless_failed/{failed_name}")
+            log(f"Consumption failed: {name} ({reason}) -> _paperless_failed/{failed_name}", "WARN")
             notifier.send(
                 "❌ Paperless ingest - document failed",
                 f"{name}\n{reason}\nMoved to _paperless_failed.",
@@ -247,7 +254,7 @@ def upload_new_files(settings: Settings, state: State, notifier: Notifier, paper
 
         if name.startswith(".") or stat.S_ISDIR(os.lstat(path).st_mode):
             failed_name = move_to_failed(settings, path, name)
-            log(f"Not a document: {name} -> _paperless_failed/{failed_name}")
+            log(f"Not a document: {name} -> _paperless_failed/{failed_name}", "WARN")
             notifier.send(
                 "❌ Paperless ingest - not a document",
                 f"{name} is a folder or a hidden file.\nMoved to _paperless_failed.",
@@ -262,7 +269,7 @@ def upload_new_files(settings: Settings, state: State, notifier: Notifier, paper
             task_id = paperless.upload(path, upload_name, parsed.title, created)
         except Refused as error:
             failed_name = move_to_failed(settings, path, name)
-            log(f"Refused: {name} ({error}) -> _paperless_failed/{failed_name}")
+            log(f"Refused: {name} ({error}) -> _paperless_failed/{failed_name}", "WARN")
             notifier.send(
                 "❌ Paperless ingest - document refused",
                 f"{name}\n{error}\nMoved to _paperless_failed.",
@@ -298,7 +305,7 @@ def run(settings: Settings, state: State, notifier: Notifier) -> None:
         for folder, key in ((settings.ingest_dir, "missing:ingest"), (settings.failed_dir, "missing:failed")):
             if not folder_exists(folder):
                 notifier.send_once(key, "❌ Paperless ingest - folder missing", f"{folder} does not exist.", 1)
-                log(f"ERROR: folder missing: {folder}")
+                log(f"Folder missing: {folder}", "ERROR")
                 return
             state.clear(key)
 
@@ -309,7 +316,7 @@ def run(settings: Settings, state: State, notifier: Notifier) -> None:
         # iCloud Drive's file system now and then answers a call with EINTR (seen 2026-11-03, listing the ingest
         # folder), which Python does not retry there. Stopping is safe: each file is either still in the ingest
         # folder or already in pending/, and the next run comes a minute later. Alert only if it persists.
-        log(f"Interrupted system call, will retry: {error}")
+        log(f"Interrupted system call, will retry: {error}", "WARN")
         if state.seconds_since("interrupted") > INTERRUPTED_ALERT_SECONDS:
             notifier.send_once(
                 "interrupted",
@@ -321,7 +328,7 @@ def run(settings: Settings, state: State, notifier: Notifier) -> None:
     except Unreachable as error:
         # The folders answered before Paperless was asked, so file system calls are not what failed
         state.clear("interrupted")
-        log(f"Paperless unreachable, will retry: {error}")
+        log(f"Paperless unreachable, will retry: {error}", "WARN")
         if state.seconds_since("unreachable") > UNREACHABLE_ALERT_SECONDS:
             notifier.send_once(
                 "unreachable",
@@ -335,7 +342,7 @@ def run(settings: Settings, state: State, notifier: Notifier) -> None:
         # Paperless answered, so it is reachable; and the folders answered before it was asked
         state.clear("unreachable")
         state.clear("interrupted")
-        log(f"ERROR: Paperless refused the token: {error}")
+        log(f"Paperless refused the token: {error}", "ERROR")
         notifier.send_once(
             "authentication",
             "❌ Paperless ingest - token refused",
@@ -347,6 +354,15 @@ def run(settings: Settings, state: State, notifier: Notifier) -> None:
     for key in ("unreachable", "authentication", "interrupted"):
         if state.clear(key):
             log(f"Cleared: {key}")
+
+
+def log_heartbeat(state: State) -> None:
+    """Logs `Heartbeat` at most once an hour, so that a quiet job can be told from a dead one (observability plan,
+    decision 7). Called only after a run that did not crash. The time is kept in state.json, which is then written
+    once an hour; the idle runs in between still write nothing."""
+    if time.time() - state.data.get("heartbeat", 0) >= HEARTBEAT_SECONDS:
+        log("Heartbeat")
+        state.data["heartbeat"] = int(time.time())
 
 
 def main() -> int:
@@ -367,9 +383,10 @@ def main() -> int:
     try:
         run(settings, state, notifier)
         state.clear("crash")
+        log_heartbeat(state)
         return 0
     except Exception:
-        log("ERROR: unexpected failure:\n" + traceback.format_exc())
+        log("Unexpected failure:\n" + traceback.format_exc(), "ERROR")
         notifier.send_once(
             "crash",
             "❌ Paperless ingest - script error",

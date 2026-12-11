@@ -125,6 +125,62 @@ loki.source.file "pbs" {
   forward_to = [loki.process.sl_dashboard.receiver]
 }
 
+// ---------- paperless-ingest ----------
+// The Paperless ingest job (scripts repo, paperless-ingest/), run by launchd every minute. Its log is
+// on the internal disk, so it needs no Removable Volumes grant. Quiet when idle, apart from an hourly
+// "Heartbeat". Not rotated: launchd appends to it.
+local.file_match "paperless_ingest" {
+  path_targets = [{
+    __path__ = "/Users/jesper/scripts/paperless-ingest/paperless_ingest.log",
+    service  = "paperless-ingest",
+  }]
+  sync_period = "5s"
+}
+
+loki.source.file "paperless_ingest" {
+  targets    = local.file_match.paperless_ingest.targets
+  forward_to = [loki.process.paperless_ingest.receiver]
+}
+
+// Format: [2026-12-11 08:14:03] INFO Consumed: name.pdf -> document [2617]
+// Lines written before 2026-12-11 have no level, and get no level label.
+loki.process "paperless_ingest" {
+  // A Python traceback is glued onto its "Unexpected failure" line.
+  stage.multiline {
+    firstline     = `^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]`
+    max_wait_time = "3s"
+    max_lines     = 1000
+  }
+
+  stage.regex {
+    expression = `^\[(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]`
+  }
+
+  // No zone in the line, so it is read as Swedish local time.
+  stage.timestamp {
+    source   = "ts"
+    format   = "2006-01-02 15:04:05"
+    location = "Europe/Stockholm"
+  }
+
+  // The first read takes the whole file, which goes back to 2026-11-03; Loki refuses lines more
+  // than 7 days old.
+  stage.drop {
+    older_than          = "167h"
+    drop_counter_reason = "older_than_loki_accepts"
+  }
+
+  stage.regex {
+    expression = `^\[[^\]]+\] (?P<level>INFO|WARN|ERROR) `
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
 // ---------- Docker containers ----------
 // Every container's output (what `docker logs` shows), read through Docker's API, not through
 // file sharing. A container started later is found within 30 seconds.

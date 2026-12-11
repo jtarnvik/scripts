@@ -17,8 +17,9 @@
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/paperless_ingest.conf"
 
+# Same line format as paperless_ingest.py's log(): [time] LEVEL message
 if [ ! -f "$CONFIG_FILE" ]; then
-  echo "ERROR: Config file not found: $CONFIG_FILE"
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR Config file not found: $CONFIG_FILE"
   echo "       Copy paperless_ingest.conf.template to paperless_ingest.conf and fill in the values."
   exit 1
 fi

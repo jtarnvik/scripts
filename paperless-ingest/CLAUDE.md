@@ -205,7 +205,30 @@ they have cleared; `state.json` remembers which were sent.
 | `❌ Paperless ingest - folder access interrupted` | File system calls interrupted (`EINTR`) for 30 minutes | 1 |
 | `❌ Paperless ingest - script error` | Any unexpected exception | 1 |
 
-Every alert is also written to the log as `Alert: …`; a failed send as `ERROR: Pushover notification failed: …`.
+Every alert is also written to the log as `ERROR Alert: …`; a failed send as `ERROR Pushover notification failed: …`.
+
+---
+
+## The log
+
+`paperless_ingest.log` in this folder (launchd's stdout and stderr). Since 2026-12-11 every line is
+`[YYYY-MM-DD HH:MM:SS] LEVEL message`, in the Mini's local time; earlier lines have no level.
+
+| Level | Lines |
+|-------|-------|
+| `INFO` | `Uploaded`, `Consumed`, `Cleared`, `Another run is in progress`, `Heartbeat` |
+| `WARN` | One file went wrong (`Consumption failed`, `Not a document`, `Refused`; each followed by an alert), or a run stopped to retry (`Paperless unreachable`, `Interrupted system call`) |
+| `ERROR` | `Alert: …` (every Pushover alert), `Folder missing`, `Paperless refused the token`, `Pushover notification failed`, `Unexpected failure` (followed by the traceback), and the wrapper's `Config file not found` |
+
+- **`Heartbeat`, once an hour**, after a run that did not crash (`log_heartbeat`). The job is silent when there is
+  nothing to do, so without it a quiet job and a dead one look the same. The time of the last one is in
+  `state.json` (`heartbeat`), which is therefore written once an hour. A script that crashes on every run stops
+  heartbeating, besides alerting.
+- **It is read into Loki** by Alloy as `service="paperless-ingest"`, with `level` as a label and a traceback as one
+  entry (`observability/alloy/config.alloy` in this repo). So a new kind of line needs a level, and the format
+  `[time] LEVEL message` must stay: it is what Alloy parses.
+- **Not rotated:** about 50 lines in its first five weeks, plus 24 heartbeats a day, about 350 KB a year.
+- Read it without the heartbeats: `grep -v Heartbeat ~/scripts/paperless-ingest/paperless_ingest.log | tail`.
 
 ---
 
@@ -224,7 +247,7 @@ launchctl start com.jtarnvik.paperlessingest
 
 # Check
 launchctl list | grep paperlessingest
-tail -f ~/scripts/paperless-ingest/paperless_ingest.log
+tail -f ~/scripts/paperless-ingest/paperless_ingest.log | grep -v Heartbeat
 ```
 
 The plist has the paths of the Mini hardcoded (`~/scripts/paperless-ingest/`). `RunAtLoad` is on, so loading
@@ -257,7 +280,8 @@ seconds) to follow up. A port nobody listens on in `PAPERLESS_URL` gives the unr
   setting, Paperless 3 consumes the copy and only links the two (`duplicate_documents` on each).
 - The original filename in Paperless keeps Hazel's ` (1)`; only the title drops it.
 - A document with no date in its name or content gets the upload date.
-- Nothing is logged on a run with nothing to do, so the 60-second timer does not fill the log.
+- Nothing is logged on a run with nothing to do, so the 60-second timer does not fill the log, apart from the
+  hourly `Heartbeat` (see The log).
 - A new document is uploaded within a minute of iCloud syncing it to the Mini, and the file is deleted a minute
   later, once the follow-up sees it consumed (step 6 of the plan, 2026-11-04: about 1.5 minutes from `Införda` to
   Paperless).
