@@ -1,6 +1,6 @@
 # Observability Plan — dashboards, heartbeats and alerts
 
-*Written 2026-12-09. Nothing done yet. Each step is marked ✅ when it is done and reviewed.*
+*Written 2026-12-09. Each step is marked ✅ when it is done and reviewed.*
 
 The Mini already collects the logs of every Java service in Loki, and Grafana shows them, but there are no
 dashboards and no alerts. This plan adds:
@@ -50,8 +50,10 @@ It is the owner's file, and each step below says what changes in it.
    (`/Volumes/Media/production/log-retention`): they change about once a year.
 5. **Secrets never go into git.** Data-source passwords and Pushover keys live in an env file in the base folder
    (`chmod 600`), and the provisioning files refer to them as `$__env{NAME}`.
-6. **Loki keeps a year, not 30 days.** 30 days took 8.8 MB (2026-12-09), so a year is about 110 MB. That makes the
-   logs themselves the history for the Activity dashboard.
+6. **Loki keeps six months to start with, not 30 days.** 30 days took 8.8 MB (2026-12-09), so six months of the
+   Java services alone is about 55 MB. The Docker containers (step 5) and paperless-ingest (step 6) add an unknown
+   amount, so the period is set short first and raised towards a year once their volume is measured (step 13).
+   The logs themselves are the history for the Activity dashboard.
 7. **A heartbeat is one fixed log line every 15 minutes**, `Heartbeat`, written through the service's normal
    logging. It proves the whole chain (app → file → Alloy → Loki, or app → Loki4j → Loki), which is the question:
    *is anything stuck?* Silence alone proves nothing: pbs wrote 6 lines in the week before this plan.
@@ -79,7 +81,7 @@ It is the owner's file, and each step below says what changes in it.
 
 ## Steps
 
-### Step 1 — Write access for Claude
+### Step 1 — Write access for Claude ✅
 
 **Goal:** Claude can create, change and delete dashboards, folders and alert rules, in this project only.
 
@@ -109,6 +111,12 @@ get 403 on a write.
 
 **Manual:** *Claude Code access via MCP* gets the second account and registration.
 
+**Done 2026-12-11.** Folder `Drafts` (uid `drafts`) created and kept for drafts; the test dashboard was created and
+deleted. Learned: the MCP has **no tool that deletes a dashboard**, so a draft is deleted through Grafana's HTTP API
+with the editor token (`curl -X DELETE …/api/dashboards/uid/<uid>`, in the manual) rather than by enabling the
+catch-all `api` tool category. Links the MCP returns say `localhost:3000` (Grafana's `root_url` is unset). The
+"defined in multiple scopes" warning from `claude mcp list` is the intended overlap.
+
 ### Step 2 — Dashboards as files: the provisioning pipeline
 
 **Goal:** a dashboard committed here appears in Grafana after `git pull` on the Mini, and a change to it after the
@@ -136,14 +144,15 @@ directory mount and not a file mount.
 
 **Manual:** *Where things are* (provisioning now comes from `~/scripts`) and *Operating it* (deploying a dashboard).
 
-### Step 3 — Keep a year of logs
+### Step 3 — Keep six months of logs
 
-**Goal:** Loki keeps 365 days and answers queries over all of them.
+**Goal:** Loki keeps 183 days and answers queries over all of them.
 
 With the owner's go-ahead, in `loki/loki-config.yaml` in the base folder (`.bak` first):
-- `retention_period: 365d`.
-- `max_query_length` raised to `8784h` (it defaults to 721 h, so a 30-day limit would stay on every query even
-  with the logs kept longer), and any other limit that rejects a year-long range, found by trying one.
+- `retention_period: 183d`.
+- `max_query_length` raised to `4416h` (184 days; it defaults to 721 h, so a 30-day limit would stay on every query
+  even with the logs kept longer), and any other limit that rejects a six-month range, found by trying one.
+  Raising retention later (decision 6) means raising this with it.
 - `docker compose restart loki`.
 
 **Check:** `sum(count_over_time({service="cl-media"}[60d]))` is accepted, and `du -sh data/loki` is noted, to see
@@ -323,4 +332,5 @@ like a REST field: changing it breaks a panel, so cl-media's `CLAUDE.md` gets a 
 - This folder's `CLAUDE.md` describes the finished setup and the draft-and-export loop; this plan is marked done.
 - **Who watches the watcher?** Decide whether the gap from step 9 needs closing (e.g. a weekly "all well"
   Pushover from Grafana, like raid-watch's weekly heartbeat, so a missing one is noticed).
-- **The Mini's disk:** check `data/loki` a month after step 3 and step 5 against the estimate.
+- **The Mini's disk and the retention period:** check `data/loki` a month after step 3 and step 5 against the
+  estimate, and decide whether to raise retention from six months towards a year (decision 6).

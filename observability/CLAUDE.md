@@ -16,5 +16,7 @@ How the log stack runs (Loki, Grafana, Alloy, ports, macOS permission traps) is 
   Reading (SSH, `docker ps`/`logs`, Loki queries) does not. SSH: `ssh jesper@192.168.1.204`, with
   `export PATH=/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH;` first.
 - **Files here are the source of truth.** Build and change dashboards through the Grafana MCP in the `Drafts`
-  folder, then export them to `grafana/dashboards/json/` and delete the draft (decision 1 in the plan).
+  folder, then export them to `grafana/dashboards/json/` and delete the draft (decision 1 in the plan). The MCP
+  cannot delete a dashboard: use `curl -X DELETE` on `/api/dashboards/uid/<uid>` with the token in
+  `~/.config/mcp-grafana/editor-token`.
 - **No secrets in git.** Passwords and Pushover keys are `$__env{…}` references to the env file in the base folder.
