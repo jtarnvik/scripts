@@ -427,7 +427,7 @@ choice, option 1 of 3): Grafana strips SQL comments (`SELECT /*!50000 1 + */ 1` 
 `MAX_EXECUTION_TIME` hint never arrives, and `init_connect` or a global limit would reach Overlord too.
 **Lesson:** `docker compose restart` keeps a container's environment; a changed `env_file` needs `up -d`.
 
-### Step 11 — Dashboard 2: Activity, first version
+### Step 11 — Dashboard 2: Activity, first version ✅
 
 **Goal:** "what has happened" over a chosen period, from what exists today.
 
@@ -448,6 +448,25 @@ MySQL queries must be cheap on their own (step 10: no time limit reaches MySQL):
 
 **What to review:** `| regexp` and `| unwrap` (turning a number in a line into a value), a SQL panel with
 Grafana's time macros (`$__timeFilter`), mixing sources on one dashboard.
+
+**Done 2026-12-11.** `activity.json`, uid `activity`, last 7 days by default. *Now* (MySQL and Postgres: subscribed
+shows, new shows to triage (`tv_show.state = 'NEW'`), watch list, Paperless documents and inbox), *In the period*
+(totals over `$__range`: work orders by result, recodes and their average time, torrents added by the auto-search
+(Loki) and by hand (MySQL, a Mixed panel), the media-importer's adds and removals, torrent and show housekeeping,
+Paperless documents added), *Over time* (work per hour, stacked). Changes from the list above:
+- **Totals, not daily bars:** Loki labels a 1-day step by its end, `$__timeGroup` by its start, so mixed daily
+  bars sit a day apart. Totals have no buckets; the timeline is hourly, where the offset does not matter.
+- **Malware** is two rows in *Housekeeping* (no malware line in 180 days, so a panel of its own would be empty);
+  "clean-ups" are `Auto clean-up of` and the ended-show clean-up. Paperless shows documents added in the period,
+  not per month (all but a few came with November's import).
+- **Every Loki total has `or vector(0)`**, so an empty period shows 0, not *No data* (as the heartbeat rules).
+- **Overlord's DATETIME columns are Stockholm time**, MySQL's clock UTC: `CONVERT_TZ(…, 'Europe/Stockholm',
+  '+00:00')` in a subquery, then `$__timeFilter` on the result (MySQL has the time-zone tables).
+- **Grafana quirks, again:** a Loki *instant* query ignores `legendFormat` (fields are `Value #A`): names are set
+  per query with `byFrameRefID` overrides. Several series of one instant query reach the browser as rows of one
+  table: `partitionByValues` on `result` splits them, one bar each.
+- The recode time `00:09:52` becomes a duration with `` label_format recode=`{{.h}}h{{.m}}m{{.s}}s` ``, `| keep
+  recode` (one series), `| unwrap duration(recode)`.
 
 ### Step 12 — Statistics lines in Overlord and the media-importer
 
