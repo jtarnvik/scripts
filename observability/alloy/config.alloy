@@ -145,22 +145,11 @@ discovery.relabel "containers" {
   }
 }
 
-// Jackett is left out until it is recreated (plan, step 5b). Its Docker log, a million lines since
-// 2025, cannot be read forwards past 2026-02-26 (only backwards, as `docker logs --tail` does), and
-// this source always reads forwards from a point in time, so it would never reach today's lines.
-discovery.relabel "without_jackett" {
-  targets = discovery.docker.containers.targets
-
-  rule {
-    source_labels = ["__meta_docker_container_name"]
-    regex         = "/jackett"
-    action        = "drop"
-  }
-}
-
+// A container whose Docker log cannot be read forwards would never be collected: this source reads
+// from a point in time onwards. Jackett's was like that until it was recreated on 2026-12-11.
 loki.source.docker "containers" {
   host          = "unix:///var/run/docker.sock"
-  targets       = discovery.relabel.without_jackett.output
+  targets       = discovery.docker.containers.targets
   relabel_rules = discovery.relabel.containers.rules
   forward_to    = [loki.process.containers.receiver]
 }
@@ -230,6 +219,21 @@ loki.process "containers" {
     }
   }
 
+  // 12-11 08:25:41 Info message   (.NET: an exception's stack trace is one entry)
+  stage.match {
+    selector = `{service="jackett"}`
+
+    stage.multiline {
+      firstline     = `^\d{2}-\d{2} \d{2}:\d{2}:\d{2} `
+      max_wait_time = "3s"
+      max_lines     = 1000
+    }
+
+    stage.regex {
+      expression = `^\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?P<level>Trace|Debug|Info|Warn|Error|Fatal) `
+    }
+  }
+
   // Only set when a regex above found one.
   stage.labels {
     values = { level = "" }
@@ -237,7 +241,7 @@ loki.process "containers" {
 
   // The containers' own words for a level, as the Java services write them.
   stage.match {
-    selector = `{level=~"inf|LOG|NOTICE|Note|System"}`
+    selector = `{level=~"inf|Info|LOG|NOTICE|Note|System"}`
 
     stage.static_labels {
       values = { level = "INFO" }
@@ -245,7 +249,7 @@ loki.process "containers" {
   }
 
   stage.match {
-    selector = `{level=~"wrn|WARNING|Warning"}`
+    selector = `{level=~"wrn|Warn|WARNING|Warning"}`
 
     stage.static_labels {
       values = { level = "WARN" }
@@ -261,7 +265,7 @@ loki.process "containers" {
   }
 
   stage.match {
-    selector = `{level=~"crt|CRITICAL|PANIC"}`
+    selector = `{level=~"crt|CRITICAL|PANIC|Fatal"}`
 
     stage.static_labels {
       values = { level = "FATAL" }
@@ -269,7 +273,7 @@ loki.process "containers" {
   }
 
   stage.match {
-    selector = `{level="dbg"}`
+    selector = `{level=~"dbg|Debug"}`
 
     stage.static_labels {
       values = { level = "DEBUG" }
@@ -277,7 +281,7 @@ loki.process "containers" {
   }
 
   stage.match {
-    selector = `{level="trc"}`
+    selector = `{level=~"trc|Trace"}`
 
     stage.static_labels {
       values = { level = "TRACE" }
