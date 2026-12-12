@@ -1,0 +1,55 @@
+# What config_backup.sh saves, one file or folder per line (~ is the home folder). Grafana's database and the
+# machine snapshot are added by the script itself. A line here that does not exist gives a ⚠️ every week: remove it
+# when the thing is gone, and add a line when a new service brings a new env file.
+#
+# "exclude <pattern>" leaves files out of the folders below.
+
+# ── Secrets: the scripts repo's jobs ─────────────────────────────────────────
+~/scripts/glam-backup/glam_backup.conf
+~/scripts/mysql-backup/mysql_backup.conf
+~/scripts/paperless-backup/paperless_backup.conf
+~/scripts/paperless-ingest/paperless_ingest.conf
+~/scripts/paprika-backup/paprika_backup.conf
+~/scripts/raid-watch/raid_watch.conf
+~/scripts/server-mini/config-backup/config_backup.conf
+
+# ── Secrets: the services ────────────────────────────────────────────────────
+/Volumes/Media/production/publicbackend/deployment/publicbackend.env
+/Volumes/Media/production/priceengine-bill-splitter/deployment/pbs.env
+/Volumes/Media/production/cl-media/transmission-vpn/.env
+/Volumes/Media/production/paperless/docker-compose.env
+/Volumes/Media/production/paperless/.env
+/Volumes/Media/production/log-retention/grafana.env
+/Volumes/Media/production/mysql-mini/mysql-root.env
+~/.config/paperless/token
+
+# ── Network: GoDNS (Cloudflare token), Caddy and the origin certificate ──────
+~/.config/godns/config.json
+~/Library/LaunchAgents/com.godns.plist
+/opt/homebrew/etc/Caddyfile
+/etc/caddy/certs
+
+# ── SSH: the key the Mini deploys with, and who may log in ───────────────────
+~/.ssh/github
+~/.ssh/github.pub
+~/.ssh/config
+~/.ssh/authorized_keys
+
+# ── Settings and state of the services ───────────────────────────────────────
+/Volumes/Media/mysql/conf
+/Volumes/Media/jackett/config/Jackett
+/Volumes/Media/production/transmission-vpn/transmission
+~/.local/state/paperless-ingest/state.json
+
+# ── The shell, and the local build files (from build.just.template) ──────────
+~/.zshrc
+~/.zprofile
+/Volumes/Media/production/cl-media/overlord/build.just
+/Volumes/Media/production/publicbackend/build.just
+/Volumes/Media/production/priceengine-bill-splitter/build.just
+
+# ── Left out of the folders above ────────────────────────────────────────────
+exclude .DS_Store
+exclude */Jackett/log.txt*
+exclude */Jackett/log.*.txt
+exclude */Jackett/updater.txt*

@@ -1,0 +1,17 @@
+# config_backup.conf.template
+# Copy this file to config_backup.conf and fill in the values.
+# config_backup.conf is excluded from git via .gitignore — never commit it.
+# The values below fit the server Mini; only the Pushover keys are empty.
+
+# Where the archives go, and how many to keep in each place
+ICLOUD_DIR="/Users/jesper/Library/Mobile Documents/com~apple~CloudDocs/PrivateData/Backups/ServerMini"
+MIRROR_VOLUME="/Volumes/MediaOverflow"
+MIRROR_DIR="/Volumes/MediaOverflow/Backups/server-mini"
+KEEP="8"
+
+# Grafana's database
+GRAFANA_DB="/Volumes/Media/production/log-retention/data/grafana/grafana.db"
+
+# Pushover credentials (from pushover.net) — the same as in paperless_backup.conf
+PUSHOVER_USER_KEY=""
+PUSHOVER_API_TOKEN=""
