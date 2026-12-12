@@ -1,0 +1,42 @@
+# MySQL for Overlord (cl-media), publicbackend and pbs: 192.168.1.204:3306, LAN only.
+# See "MySQL Database" in home-infra-manual.md.
+#
+# Written 2026-12-11 from `docker inspect mysql-mini` (kept beside this file as docker-inspect-2026-12-11.json,
+# chmod 600: it holds the root password); before that the container was started by hand with `docker run`,
+# recorded nowhere. Same settings as then.
+# - The image tag mysql:8 floats. `docker compose up -d` uses the image already on the Mini (8.4.5) and pulls
+#   nothing; `docker compose pull` would move to the newest 8.x.
+# - mysql-root.env (chmod 600, not in any repo) holds the MYSQL_ROOT_PASSWORD the container was first created
+#   with (2025-06). MySQL reads it only when /var/lib/mysql is empty, to set up a new database. It is NOT the
+#   current root password: that was changed later and is not recorded here (checked 2026-12-11).
+# - Bind mounts use the long syntax with create_host_path: false: if the Media disk is not mounted, the
+#   container stops, rather than Docker creating an empty data folder, which MySQL would set up as a new,
+#   empty database.
+# - The log is rotated: three files of 10 MB at most (Docker's `local` driver).
+name: mysql-mini
+
+services:
+  mysql:
+    image: mysql:8
+    container_name: mysql-mini
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+      - "33060:33060"
+    volumes:
+      - type: bind
+        source: /Volumes/Media/mysql/conf
+        target: /etc/mysql/conf.d
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /Volumes/Media/mysql/data
+        target: /var/lib/mysql
+        bind:
+          create_host_path: false
+    env_file: mysql-root.env
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"

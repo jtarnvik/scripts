@@ -1,0 +1,26 @@
+# FlareSolverr — Cloudflare challenge solver for Jackett: http://192.168.1.204:8191, LAN only.
+# See "FlareSolverr" in home-infra-manual.md.
+#
+# Written 2026-12-11 from `docker inspect flaresolverr` (kept beside this file as
+# docker-inspect-2026-12-11.json), replacing the `docker run` command in the manual. Same settings as then.
+# - The image tag :latest floats. `docker compose up -d` uses the image already on the Mini and pulls
+#   nothing; update with `docker compose pull && docker compose up -d`.
+# - No volumes: its state is in the container, so recreating it loses nothing. (The image declares /config
+#   as a volume, which Docker fills with an empty anonymous volume.)
+# - The log is rotated: three files of 10 MB at most (Docker's `local` driver).
+name: flaresolverr
+
+services:
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    restart: unless-stopped
+    ports:
+      - "8191:8191"
+    environment:
+      LOG_LEVEL: info
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"

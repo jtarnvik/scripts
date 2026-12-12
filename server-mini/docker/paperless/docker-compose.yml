@@ -1,0 +1,103 @@
+# Paperless-ngx on the production Mini — see "Paperless-ngx" in home-infra-manual.md.
+#
+# Based on the official docker-compose.postgres-tika.yml of paperless-ngx v3.4.1, changed so that:
+# - every image tag is pinned; upgrade by changing a tag, then `docker compose up -d`
+# - media/ and consume/ are bind mounts on the Media SSD, and export/ is the backup staging folder on the
+#   internal disk, instead of Docker volumes and ./export, ./consume
+# - bind mounts use the long syntax with create_host_path: false, so a disk that is not mounted stops the
+#   stack, rather than Docker creating an empty folder in its place on the internal disk
+# - the webserver has a fixed container name, which the backup job calls with `docker exec`
+# - the web UI is on port 9400, LAN only
+# - every container's Docker log is rotated, three files of 10 MB at most (x-logging below; 2026-12-11).
+#   The output is also in Loki (Grafana, port 9300) as service="paperless-webserver", "paperless-db", ...
+name: paperless
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  broker:
+    image: docker.io/valkey/valkey:9.1.3-alpine
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - redisdata:/data
+
+  db:
+    image: docker.io/library/postgres:18.6
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - pgdata:/var/lib/postgresql
+    # Published on the Mini's loopback only (2026-12-11), for Grafana's read-only data source, which reaches it as
+    # host.docker.internal:5433 (role grafana_ro). Nothing on the LAN can reach it.
+    ports:
+      - "127.0.0.1:5433:5432"
+    # The password is POSTGRES_PASSWORD in .env in the project folder on the Mini (chmod 600, not in git).
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env beside this file}
+
+  webserver:
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.4.1
+    container_name: paperless-webserver
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - db
+      - broker
+      - gotenberg
+      - tika
+    ports:
+      - "9400:8000"
+    volumes:
+      # Search index, classifier and logs: rebuildable, so a Docker volume like the database
+      - data:/usr/src/paperless/data
+      - type: bind
+        source: /Volumes/Media/production/paperless/media
+        target: /usr/src/paperless/media
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /Volumes/Media/production/paperless/consume
+        target: /usr/src/paperless/consume
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /Users/jesper/Backups/paperless
+        target: /usr/src/paperless/export
+        bind:
+          create_host_path: false
+    env_file: docker-compose.env
+    environment:
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_TIKA_ENABLED: 1
+      PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
+      PAPERLESS_TIKA_ENDPOINT: http://tika:9998
+
+  gotenberg:
+    image: docker.io/gotenberg/gotenberg:8.37.0
+    restart: unless-stopped
+    logging: *logging
+    # The gotenberg chromium route is used to convert .eml files. We do not
+    # want to allow external content like tracking pixels or even javascript.
+    command:
+      - "gotenberg"
+      - "--chromium-disable-javascript=true"
+      - "--chromium-allow-list=^file:///tmp/.*"
+
+  tika:
+    image: docker.io/apache/tika:3.3.1.0
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  data:
+  pgdata:
+  redisdata:

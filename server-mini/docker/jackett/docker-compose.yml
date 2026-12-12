@@ -1,0 +1,40 @@
+# Jackett — torrent indexer proxy for Overlord (cl-media): http://192.168.1.204:9117, LAN only.
+# See "Jackett" in home-infra-manual.md.
+#
+# Written 2026-12-11 from `docker inspect jackett` (kept beside this file as docker-inspect-2026-12-11.json);
+# before that the container was started by hand with `docker run`, recorded nowhere. Same settings as then.
+# - The image has no version tag. `docker compose up -d` uses the image already on the Mini and pulls nothing;
+#   the Jackett app inside updates itself hourly (AUTO_UPDATE), the image only by `docker compose pull`.
+# - Bind mounts use the long syntax with create_host_path: false, so a Media disk that is not mounted stops
+#   the container, rather than Docker creating empty folders in its place.
+# - The log is rotated: three files of 10 MB at most (Docker's `local` driver).
+name: jackett
+
+services:
+  jackett:
+    image: lscr.io/linuxserver/jackett:latest
+    container_name: jackett
+    restart: unless-stopped
+    ports:
+      - "9117:9117"
+    volumes:
+      - type: bind
+        source: /Volumes/Media/jackett/config
+        target: /config
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /Volumes/Media/jackett/downloads
+        target: /downloads
+        bind:
+          create_host_path: false
+    environment:
+      PUID: "501"
+      PGID: "201000"
+      TZ: Europe/London
+      AUTO_UPDATE: "true"
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"

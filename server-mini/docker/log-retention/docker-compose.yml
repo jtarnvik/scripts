@@ -1,0 +1,43 @@
+# Log retention stack: Loki (storage) -> Grafana (UI).
+# The collector, Alloy, runs natively on the Mini (Homebrew, since 2026-10-30), not here:
+# Docker Desktop's file sharing delayed and lost log lines. See the home infra manual.
+# Base folder on the Mac mini: /Volumes/Media/production/log-retention
+#
+# Ports (internal network only):
+#   9300  Grafana web UI        http://<mac-mini>:9300
+#   9310  Loki HTTP API         (for direct queries / pushes from other machines)
+#   9320  Alloy UI              native Alloy, not in this file
+
+name: log-retention
+
+services:
+  loki:
+    image: grafana/loki:3.7.9
+    container_name: loki
+    command: -config.file=/etc/loki/loki-config.yaml
+    ports:
+      - "9310:3100"
+    volumes:
+      - /Users/jesper/scripts/server-mini/docker/log-retention/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - ./data/loki:/loki
+    restart: unless-stopped
+
+
+  grafana:
+    image: grafana/grafana:13.2.4
+    container_name: grafana
+    env_file:
+      - grafana.env  # Pushover keys and the admin password, chmod 600, not in git
+    ports:
+      - "9300:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+    volumes:
+      - ./data/grafana:/var/lib/grafana
+      - /Users/jesper/scripts/observability/grafana:/etc/grafana/provisioning:ro
+    depends_on:
+      - loki
+    restart: unless-stopped

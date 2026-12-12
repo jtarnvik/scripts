@@ -1,0 +1,58 @@
+# Single-node Loki storing everything on local disk under /loki
+# (= /Volumes/Media/production/log-retention/data/loki on the Mac mini).
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # Keep logs for 183 days (six months), then the compactor deletes them.
+  retention_period: 183d
+  # The longest time range one query may ask for. Default 721h (30 days), which would refuse e.g. a dashboard
+  # set to "last 90 days" even though the logs are kept. One day more than retention_period:
+  # raise the two together.
+  max_query_length: 4416h
+  # Accept lines up to 7 days old (e.g. after Alloy has been down for a while).
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+  allow_structured_metadata: true
+  volume_enabled: true
+
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  # Without this, retention_period above is ignored and logs are kept forever.
+  retention_enabled: true
+  retention_delete_delay: 2h
+  delete_request_store: filesystem
+
+# Powers the "Logs Drilldown" pattern view in Grafana.
+pattern_ingester:
+  enabled: true
+
+analytics:
+  reporting_enabled: false
