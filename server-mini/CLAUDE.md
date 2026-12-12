@@ -2,8 +2,8 @@
 
 Making the server Mini (192.168.1.204) recoverable after a catastrophic failure: its non-secret configuration in
 git, its secrets and state in a weekly encrypted archive, and a rebuild checklist in `home-infra-manual.md`
-(personal repo). **Being built:** the plan, its decisions and its step-by-step status are in `server-mini-plan.md`
-in this folder. Read it before doing anything here, and continue from the first step not marked ✅.
+(personal repo), *Rebuilding the server Mini*. Built 2026-12-11 and 12-12 from `server-mini-plan.md` in this folder, now
+done: the plan stays as the record of the decisions and why they were made (read it before changing a decision).
 
 The manual is the owner's file: say what you change in it.
 
@@ -26,8 +26,9 @@ The manual is the owner's file: say what you change in it.
 - **What will a change recreate?** Compare `docker compose config --hash '*'` with each container's label
   `com.docker.compose.config-hash`: equal means untouched. Never print plain `docker compose config` from the Mini:
   it shows the env files' secrets.
-- **The owner follows each step to review and learn.** Do one step at a time, explain what it does and why, and
-  stop for review before the next.
+- **The owner reviews to learn:** explain what a change does and why.
+- **When something on the Mini changes** (a new service, a new env file, a permission, an app), check `paths.txt` and
+  the manual's rebuild checklist too: both are only as good as their last update.
 - **Anything that changes the Mini needs the owner's go-ahead**: files, symlinks, containers, LaunchAgents,
   installs. Reading does not. SSH: `ssh jesper@192.168.1.204`, with
   `export PATH=/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH;` first. A read-only check

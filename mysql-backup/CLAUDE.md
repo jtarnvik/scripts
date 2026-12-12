@@ -109,6 +109,10 @@ launchd.
 
 ## Restoring from a backup
 
+**The dumps hold the tables only: no `CREATE DATABASE`, and no users or grants** (the `mysql` system database is excluded).
+On a new, empty MySQL, create the databases, with their collations, and the user `jesper` first: the SQL is in
+`home-infra-manual.md`, *Rebuilding the server Mini*, step 7. Tested that way on 2026-12-12, all four databases.
+
 ```bash
 # Unzip
 unzip mysql_backup_2026-05-18.zip -d ./restore

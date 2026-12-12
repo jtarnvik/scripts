@@ -1,6 +1,7 @@
 # Server Mini Plan — recoverable after a catastrophic failure
 
-*Written 2026-12-11. Each step is marked ✅ when it is done and reviewed.*
+*Written 2026-12-11. Each step is marked ✅ when it is done and reviewed. **All done 2026-12-12**; the plan stays as the
+record of the decisions.*
 
 The server Mini (192.168.1.204, `MediaCreator`) runs Docker, MySQL, Caddy, GoDNS, the log stack, Paperless and the
 three Java programs. Its code is on GitHub and its data is backed up (MySQL, Paperless and Paprika weekly to
@@ -134,14 +135,26 @@ Grafana's Health, healthchecks.io).
 the Mini, and its folder, symlink and copy-back commands were run in a scratch copy; the checklist as a whole has never been
 carried out. What writing it turned up:
 - **The MySQL dumps hold neither users nor `CREATE DATABASE`**, which no document said. The section has the SQL for both.
-  Restoring MySQL has never been tested.
+  **Restore tested the same day** (added to the plan on the owner's word), in a throwaway `mysql:8` container on the Mini
+  with the backup of 2026-12-06 and the section's own commands: all four databases came back, 26 + 26 + 22 + 22 tables, and
+  a new dump of them equalled the original in every line but the order of tables and how the character set is spelled.
 - **The backup jobs go on last:** the Paperless backup keeps only its latest zip in iCloud, so one run against an empty
   Paperless would replace the good export.
 - **Paperless needs its restore in every scenario:** its database is on the internal disk, its documents on the SSD.
 - The three `build.just` are in git, so step 3's list no longer has them: an old copy would block the next `just pull`.
   HandBrakeCLI is downloaded by Overlord's `just build`, at the version pinned in its pom.
 
-### Step 6 — Tidy up
+### Step 6 — Tidy up ✅
 
 The unused Docker volume `transmission-vpn-config` (80 MB, most likely the old haugene setup: look inside, then
 remove). The manual's *Last updated*.
+
+**Done 2026-12-12.** The volume was the old haugene setup's, as the manual already said, and used by no container. It and that
+setup's state folder `cl-media/deployment/torrent/transmission-home` (settings, no torrents) were deleted; Transmission and
+gluetun ran on undisturbed.
+
+**Left open:**
+- **The rebuild checklist has never been carried out as a whole.** Correct it when it is used, and when the Mini changes.
+- **A new service** needs a line in `config-backup/paths.txt` (the manual's *Adding Another Project*, step 7).
+- **Paperless's Postgres superuser keeps the compose template's password** (from the observability plan). It is in
+  `paperless/.env` since step 1; changing it means Postgres, `.env` and `docker-compose.env` together.
