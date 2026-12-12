@@ -47,7 +47,7 @@ checklist, GitHub, iCloud and the password manager.
 
 ## Steps
 
-### Step 1 — Compose files into git
+### Step 1 — Compose files into git ✅
 
 Copy the five compose files (with their comments) and `loki-config.yaml` into `server-mini/docker/<project>/`,
 replace each on the Mini with a symlink, and prove nothing changed: `docker compose config` before and after must be
@@ -55,6 +55,17 @@ identical, for every project. No container is recreated. Paths are relative to t
 check that compose resolves them there and not in the repo. `.env`-style files and the
 `docker-inspect-*.json`/`.bak-*` files stay where they are, out of git. Update the manual's *Docker containers*
 table and `observability/CLAUDE.md`.
+
+**Done 2026-12-12** (`fe71b00` and the commit marking this). The five compose files are symlinks on the Mini; the files
+before are `docker-compose.yml.bak-server-mini` beside them. Checked with `docker compose config --hash '*'` against
+each running container's `config-hash` label: nine of ten services equal, so untouched. Differences from the plan:
+- **Two secrets taken out first, since this repo is public:** Paperless's `POSTGRES_PASSWORD`, now in
+  `paperless/.env` on the Mini (`${POSTGRES_PASSWORD:?…}` in the file, same hash), and a login in a comment in
+  log-retention's file.
+- **Loki was recreated** (the tenth service; ready after 35 s, logs kept). Its config is mounted from `~/scripts`
+  directly, like Grafana's provisioning, since a symlink as a bind mount source was not trusted to resolve inside
+  Docker Desktop's VM. A change to it is deployed with `--force-recreate`: it is a single-file mount, and `git pull`
+  replaces the file.
 
 ### Step 2 — The archive's key
 
@@ -72,7 +83,8 @@ saved**, reviewable in git:
 - the `scripts` jobs' `.conf` files; `~/.config/godns/config.json` and `com.godns.plist`; `~/.config/paperless/token`;
   `/etc/caddy/certs/`; `~/.ssh/github`, `~/.ssh/config`
 - the `.env` files: `publicbackend.env`, `pbs.env`, `transmission-vpn/.env`, `paperless/docker-compose.env`,
-  `log-retention/grafana.env`
+  `paperless/.env` (since step 1), `log-retention/grafana.env`, `mysql-mini/mysql-root.env` (compose refuses to start
+  without the file)
 - state: Jackett's config without its logs, Grafana's `grafana.db`, Transmission's `/config` (torrent list,
   resume data), HandBrakeCLI's version
 - a snapshot written by the script: `brew leaves`, `brew list --pinned`, `/Applications`, the LaunchAgents,

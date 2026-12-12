@@ -19,8 +19,9 @@ owner's file: say what you change in it.
 | `export-dashboard.sh`, `export-alert-rules.sh` | A draft in Grafana's *Drafts* folder → its file here |
 | `create-grafana-users.sh` | The two read-only database users; the owner runs it on the Mini |
 
-`~/scripts/observability/grafana` is mounted read only as Grafana's `/etc/grafana/provisioning`. Loki's config,
-the compose file and `grafana.env` stay in the base folder, `/Volumes/Media/production/log-retention` (no git).
+`~/scripts/observability/grafana` is mounted read only as Grafana's `/etc/grafana/provisioning`. The compose file
+and Loki's config are in `server-mini/docker/log-retention/` in this repo. `grafana.env` and the data stay in the
+base folder, `/Volumes/Media/production/log-retention` (no git), where the docker commands run.
 
 ## Rules
 

@@ -7,8 +7,23 @@ in this folder. Read it before doing anything here, and continue from the first 
 
 The manual is the owner's file: say what you change in it.
 
+## What is here
+
+| Path | What |
+|---|---|
+| `docker/<project>/docker-compose.yml` | The compose files of `flaresolverr`, `jackett`, `mysql-mini`, `paperless` and `log-retention`. On the Mini, `/Volumes/Media/production/<project>/docker-compose.yml` is a symlink to `~/scripts/server-mini/docker/<project>/docker-compose.yml`; the env files and the data are in the production folder. `transmission-vpn` is in cl-media |
+| `docker/log-retention/loki-config.yaml` | Loki's config, mounted into the container straight from the Mini's checkout |
+
 ## Rules
 
+- **This repo is public.** No password in a compose file, comments included: they go in an env file beside the
+  symlink on the Mini (`chmod 600`), and the compose file refers to it (`env_file`, or `${NAME:?…}` from `.env`).
+- **A compose change is applied at once:** after the push, `git pull` in `~/scripts` on the Mini, then `docker compose
+  up -d` in the production folder (`--no-deps` for one service; Loki's config needs `--force-recreate` too). A pull
+  without it leaves a change waiting for the next `up -d`.
+- **What will a change recreate?** Compare `docker compose config --hash '*'` with each container's label
+  `com.docker.compose.config-hash`: equal means untouched. Never print plain `docker compose config` from the Mini:
+  it shows the env files' secrets.
 - **The owner follows each step to review and learn.** Do one step at a time, explain what it does and why, and
   stop for review before the next.
 - **Anything that changes the Mini needs the owner's go-ahead**: files, symlinks, containers, LaunchAgents,
