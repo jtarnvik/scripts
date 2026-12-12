@@ -6,6 +6,9 @@
 
 # Log files
 *.log
+
+# IntelliJ's local project files
+/.idea/
 /scripts.iml
 
 # Python bytecode
