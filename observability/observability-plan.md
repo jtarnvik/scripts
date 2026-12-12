@@ -521,8 +521,11 @@ evening, every container feeding it; the Mini's disk 15 % used); the manual has 
 
 **Left open, each small:**
 - **2027-01-11:** measure `data/loki` again and decide on retention (decision 6). The reminder is in the manual.
-- **The first `work_order_finished` and `recode` statistics lines** (2026-12-12): check that *Activity*'s grouping
-  by `result` and the recode average from `seconds` show them; only `torrent_add` was seen on 2026-12-11.
+- ~~**The first `work_order_finished` and `recode` statistics lines**~~ **Checked 2026-12-12**, with 62 statistics lines:
+  every log query of *Activity*, run through Grafana, equalled an independent count of the raw lines (23 work orders: 22
+  `Done`, 1 `PreparationError`; 3 recodes, 4.4 minutes on average), and the results show as bars of their own. Not seen on a
+  real line yet: the importer's `sent` (nothing sent since its update), `malware_removed`, `show_removed` and a `BLOCKED`
+  torrent.
 - ~~**The Mini's `~/scripts` has a stray local commit**~~ **Done 2026-12-11:** `git reset --hard origin/main` there
   dropped `b93a083 chmod` (2026-05-24, only a file mode; nothing uncommitted, files equal to GitHub's), so a
   `git pull` fast-forwards again. `mysql_backup.sh` stays non-executable, which is fine: its LaunchAgent runs it
