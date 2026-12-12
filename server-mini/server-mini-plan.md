@@ -107,11 +107,18 @@ files, `authorized_keys`, the Paperless ingest's `state.json`, and a checksum ma
 - Grafana's database is copied and the copy checked; `sqlite3` never opens the live file, whose locks are inside
   Docker's VM.
 
-### Step 4 — Restore test
+### Step 4 — Restore test ✅
 
 The owner decrypts the first archive on the dev machine (`age -d -i <key from Passwords>`) into a scratch folder;
 Claude compares checksums with the files on the Mini, without reading the secrets, and checks the snapshot.
 Then the scratch copy is deleted.
+
+**Done 2026-12-12**, with the archive of the same day, which had reached the dev machine through iCloud and equalled the
+mirror's copy. The owner decrypted it with the key from Apple Passwords, following `config-backup/CLAUDE.md`. All 76 files
+matched the manifest inside; 57 of the 58 saved files equalled the Mini's, the last being the Paperless ingest's
+`state.json`, which changes as the job runs. File modes were kept (`600` on the keys). Grafana's database opened: 3 users, 2 tokens,
+2 dashboards (in the table `resource`; the old `dashboard` table is empty). The snapshot has the MAC address, the
+packages, the pins and the clones' versions. The restored folder was deleted.
 
 ### Step 5 — *Rebuilding the server Mini*, in the manual
 
