@@ -80,7 +80,7 @@ on screen, only on the clipboard, and checked the copy saved in Apple Passwords 
 `age-keygen -y` (match). Encrypting with `age -R recipient.txt` was tested on both machines. The key is of age's
 post-quantum kind (`age1pq1…`, nearly 2,000 characters), so decrypting needs a recent `age`: 1.4.0 made it.
 
-### Step 3 — The weekly archive job
+### Step 3 — The weekly archive job ✅
 
 `server-mini/config-backup/`: `config_backup.sh`, `.conf.template` (Pushover keys), a plist
 (`com.jtarnvik.configbackup`, Sunday 06:00, after the other backups), and **`paths.txt`, the list of what is
@@ -97,6 +97,15 @@ saved**, reviewable in git:
   `pmset -g`, `docker image ls`, the JDK, the clones and the tags they stand on
 
 A missing path is an ⚠️, not a silent skip. First run by hand, then the owner reads the push.
+
+**Done 2026-12-12** (`4f334a1`, `2803a79` and the commit marking this). 76 files, 212 KB, in both places; documented in
+`config-backup/CLAUDE.md`. Saved beyond the list above: the Caddyfile, MySQL's `conf`, the three `build.just`, the shell's
+files, `authorized_keys`, the Paperless ingest's `state.json`, and a checksum manifest for step 4. Learned:
+- **A run by launchd is the only real test.** The dry run over SSH passed; the first launchd run hung on
+  `HandBrakeCLI --version`, waiting for a Removable Volumes dialog on the Mini's screen. Its signing date is read with
+  `codesign` instead, and every snapshot command is stopped after 60 s with a ⚠️: a hang sends no notification at all.
+- Grafana's database is copied and the copy checked; `sqlite3` never opens the live file, whose locks are inside
+  Docker's VM.
 
 ### Step 4 — Restore test
 
