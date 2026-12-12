@@ -10,7 +10,8 @@ Every Sunday at 06:00, after MySQL (02:00), Paprika (03:00), Paperless (04:00) a
 
 1. **Reads `paths.txt`**, the reviewed list of files and folders. A missing one is a ⚠️; the rest is still saved.
 2. **Writes a snapshot** of the machine as text files: macOS, the MAC address (the UniFi reservation follows it),
-   power settings, disks, apps, LaunchAgents, the JDK, Homebrew, Docker, the clones with their versions, HandBrakeCLI.
+   power settings, disks, apps, LaunchAgents, the JDK, Homebrew, Docker, the clones with their versions, HandBrakeCLI's signature
+   (its signing date tells the release). Each command gets 60 seconds.
 3. **Copies Grafana's database** and checks the copy. `sqlite3` never opens the live file: Grafana's locks are inside
    Docker's VM, out of the host's sight.
 4. **Encrypts** with `tar | age` to `../recipient.txt`. The Mini cannot open its own archives. The snapshot, Grafana's
@@ -52,6 +53,9 @@ tail -f config_backup.log
 
 Only bash and Apple's own tools read the external disks, under `/bin/bash`'s Full Disk Access. `age` is Homebrew's
 and would need a Removable Volumes grant of its own, so it gets its data through a pipe and writes to the internal disk.
+**Test a change with `launchctl start`, not only by hand or over SSH:** those have other permissions. The first run
+(2026-12-12) hung on `HandBrakeCLI --version`, waiting for a permission dialog on the Mini's screen, after a dry run over
+SSH had passed.
 
 ## Notifications
 

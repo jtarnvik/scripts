@@ -35,6 +35,7 @@ PATHS_FILE="$SCRIPT_DIR/paths.txt"
 RECIPIENT_FILE="$SCRIPT_DIR/../recipient.txt"
 ARCHIVE_PREFIX="server-mini-"
 ARCHIVE_SUFFIX=".tar.gz.age"
+SNAPSHOT_TIMEOUT=60
 DRY_RUN=false
 WARNINGS=()
 
@@ -132,11 +133,28 @@ read_paths() {
 
 # ── 2. Snapshot ───────────────────────────────────────────────────────────────
 # Usage: snapshot <name> <command> [args…]
-# Writes the command's output to snapshot/<name>.txt. A failing one is a ⚠️.
+# Writes the command's output to snapshot/<name>.txt. A failing one is a ⚠️, and so is
+# one that takes longer than SNAPSHOT_TIMEOUT seconds: a command waiting for a macOS
+# permission dialog would otherwise hang the job for good, without any notification.
 snapshot() {
   local name="$1"
   shift
-  if ! "$@" > "$CONTENT_DIR/snapshot/$name.txt" 2>&1; then
+  "$@" > "$CONTENT_DIR/snapshot/$name.txt" 2>&1 < /dev/null &
+  local pid=$!
+
+  local waited=0
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$waited" -ge "$SNAPSHOT_TIMEOUT" ]; then
+      kill "$pid"
+      wait "$pid" 2>/dev/null
+      warn "snapshot timed out (a permission dialog on the Mini's screen?): $name"
+      return
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+
+  if ! wait "$pid"; then
     warn "snapshot failed: $name"
   fi
 }
@@ -168,7 +186,9 @@ write_snapshot() {
   snapshot docker-images docker image ls --digests
   snapshot docker-volumes docker volume ls
   snapshot clones clone_versions
-  snapshot handbrake /Volumes/Media/production/cl-media/deployment/bin/HandBrakeCLI --version
+  # Not `HandBrakeCLI --version`: run by launchd, it needs a Removable Volumes grant of its own, and hangs on the
+  # dialog. The signing date tells which release it is.
+  snapshot handbrake codesign -dvv /Volumes/Media/production/cl-media/deployment/bin/HandBrakeCLI
 }
 
 # ── 3. Grafana's database ─────────────────────────────────────────────────────
