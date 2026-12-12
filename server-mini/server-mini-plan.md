@@ -120,7 +120,7 @@ matched the manifest inside; 57 of the 58 saved files equalled the Mini's, the l
 2 dashboards (in the table `resource`; the old `dashboard` table is empty). The snapshot has the MAC address, the
 packages, the pins and the clones' versions. The restored folder was deleted.
 
-### Step 5 — *Rebuilding the server Mini*, in the manual
+### Step 5 — *Rebuilding the server Mini*, in the manual ✅
 
 A new section: for each scenario, an ordered checklist, each step pointing at the section that already explains
 it. Roughly: macOS and its settings (automatic login, `autorestart`, `sleep 0`, Remote Login) → **the UniFi
@@ -129,6 +129,17 @@ Oracle JDK, Docker Desktop → the archive restored, the `scripts`, cl-media, pu
 MySQL from its dump, Paperless from its export → the Docker projects → LaunchAgents → **at the screen:** Full Disk
 Access for `/bin/bash`, Removable Volumes for Alloy and rsync → the Java programs → the checks (UptimeRobot,
 Grafana's Health, healthchecks.io).
+
+**Done 2026-12-12.** The section has 14 steps and a table of which ones each scenario needs. Its names were checked against
+the Mini, and its folder, symlink and copy-back commands were run in a scratch copy; the checklist as a whole has never been
+carried out. What writing it turned up:
+- **The MySQL dumps hold neither users nor `CREATE DATABASE`**, which no document said. The section has the SQL for both.
+  Restoring MySQL has never been tested.
+- **The backup jobs go on last:** the Paperless backup keeps only its latest zip in iCloud, so one run against an empty
+  Paperless would replace the good export.
+- **Paperless needs its restore in every scenario:** its database is on the internal disk, its documents on the SSD.
+- The three `build.just` are in git, so step 3's list no longer has them: an old copy would block the next `just pull`.
+  HandBrakeCLI is downloaded by Overlord's `just build`, at the version pinned in its pom.
 
 ### Step 6 — Tidy up
 

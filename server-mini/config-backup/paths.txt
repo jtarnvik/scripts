@@ -41,12 +41,9 @@
 /Volumes/Media/production/transmission-vpn/transmission
 ~/.local/state/paperless-ingest/state.json
 
-# ── The shell, and the local build files (from build.just.template) ──────────
+# ── The shell ────────────────────────────────────────────────────────────────
 ~/.zshrc
 ~/.zprofile
-/Volumes/Media/production/cl-media/overlord/build.just
-/Volumes/Media/production/publicbackend/build.just
-/Volumes/Media/production/priceengine-bill-splitter/build.just
 
 # ── Left out of the folders above ────────────────────────────────────────────
 exclude .DS_Store
