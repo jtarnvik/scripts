@@ -67,12 +67,18 @@ each running container's `config-hash` label: nine of ten services equal, so unt
   Docker Desktop's VM. A change to it is deployed with `--force-recreate`: it is a single-file mount, and `git pull`
   replaces the file.
 
-### Step 2 — The archive's key
+### Step 2 — The archive's key ✅
 
 On the dev machine, `brew install age`; **the owner** runs `age-keygen -o key.txt`, stores the line
 `AGE-SECRET-KEY-1…` in Apple Passwords (an entry *Server Mini backup key*), then deletes `key.txt`. The public key
 (`age1…`, printed by `age-keygen`) goes into this folder as `recipient.txt`. The private key never passes through
 Claude. `brew install age` on the Mini as well.
+
+**Done 2026-12-12.** `age` 1.4.0 on both machines. The owner made the key with
+`age-keygen 2>recipient.txt | grep '^AGE-SECRET-KEY' | tr -d '\n' | pbcopy`, so the private key was never on disk or
+on screen, only on the clipboard, and checked the copy saved in Apple Passwords against `recipient.txt` with
+`age-keygen -y` (match). Encrypting with `age -R recipient.txt` was tested on both machines. The key is of age's
+post-quantum kind (`age1pq1…`, nearly 2,000 characters), so decrypting needs a recent `age`: 1.4.0 made it.
 
 ### Step 3 — The weekly archive job
 

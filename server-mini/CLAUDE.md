@@ -13,6 +13,7 @@ The manual is the owner's file: say what you change in it.
 |---|---|
 | `docker/<project>/docker-compose.yml` | The compose files of `flaresolverr`, `jackett`, `mysql-mini`, `paperless` and `log-retention`. On the Mini, `/Volumes/Media/production/<project>/docker-compose.yml` is a symlink to `~/scripts/server-mini/docker/<project>/docker-compose.yml`; the env files and the data are in the production folder. `transmission-vpn` is in cl-media |
 | `docker/log-retention/loki-config.yaml` | Loki's config, mounted into the container straight from the Mini's checkout |
+| `recipient.txt` | The public `age` key the weekly archive is encrypted to: `age -R recipient.txt`. Replacing it makes new archives need the new private key |
 
 ## Rules
 
