@@ -1,0 +1,173 @@
+// Ships the Pi-hole Pi's logs (192.168.1.101) to Loki on the server Mini, since 2026-12-17.
+//
+//   service="raspberry-pi"  the system log (systemd's journal): boots, SSH logins, updates, disk and power warnings
+//   service="pi-hole"       Pi-hole's own log, /var/log/pihole/FTL.log: starts, warnings, errors, block list trouble,
+//                           and the heartbeat (pihole-heartbeat.sh beside this file, through the journal)
+//
+// NOT pihole.log, the log of every DNS lookup: tens of MB a day, and everyone in the house's lookups for 183 days
+// behind a single Grafana login. Pi-hole's own Query Log already shows them.
+//
+// On the Pi, /etc/alloy/config.alloy is a symlink to /opt/scripts/observability/alloy-pi/config.alloy (a clone of
+// this repo). Deploy a change at once, never leave it pulled but not loaded:
+//   cd /opt/scripts && git pull, then sudo -u alloy alloy validate /etc/alloy/config.alloy,
+//   then curl -X POST http://127.0.0.1:9320/-/reload
+// Flags are in /etc/default/alloy (CUSTOM_ARGS), not in git:
+//   --server.http.listen-addr=0.0.0.0:9320   the UI and /metrics on the LAN, as on the Mini
+//   --disable-reporting                      no usage reports to Grafana Labs
+
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+// ---------- raspberry-pi: the journal ----------
+// The journal is kept in memory only (Storage=volatile, Raspberry Pi OS's default, to spare the SD card), so it
+// starts empty at every boot and Loki is the lasting copy. Read as JSON so that every field can be used below;
+// the line itself becomes MESSAGE again. max_age only matters on a first read (Alloy keeps its place in the journal
+// after that): everything since the boot, up to Loki's limit of 7 days, one hour inside it as on the Mini.
+loki.source.journal "system" {
+  format_as_json = true
+  max_age        = "167h"
+  relabel_rules  = loki.relabel.journal.rules
+  forward_to     = [loki.process.journal.receiver]
+}
+
+// The service label is set here, by relabeling, and nowhere else (not with `labels`, which would override it):
+// everything is raspberry-pi except the heartbeat, which belongs to pi-hole.
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    regex         = "(.*)"
+    target_label  = "service"
+    replacement   = "raspberry-pi"
+  }
+
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    regex         = "pihole-heartbeat"
+    target_label  = "service"
+    replacement   = "pi-hole"
+  }
+}
+
+loki.process "journal" {
+  stage.json {
+    expressions = {
+      message    = "MESSAGE",
+      priority   = "PRIORITY",
+      logger     = "SYSLOG_IDENTIFIER",
+      unit       = "_SYSTEMD_UNIT",
+      about_unit = "UNIT",
+    }
+  }
+
+  // syslog priority -> the level names the Java services use. 0-3 emerg..err, 4 warning, 5-6 notice/info, 7 debug.
+  stage.template {
+    source   = "level"
+    template = `{{ if .priority }}{{ if or (eq .priority "0") (eq .priority "1") (eq .priority "2") (eq .priority "3") }}ERROR{{ else if eq .priority "4" }}WARN{{ else if eq .priority "7" }}DEBUG{{ else }}INFO{{ end }}{{ else }}INFO{{ end }}`
+  }
+
+  // Routine noise, two thirds of the journal on a quiet day: cron's hourly "session opened/closed" and "CMD"
+  // lines. A cron warning or error is still sent.
+  stage.drop {
+    source              = "logger,level"
+    separator           = ";"
+    value               = "CRON;INFO"
+    drop_counter_reason = "cron_routine"
+  }
+
+  // systemd's own "Starting / Finished / Deactivated" about the heartbeat, every 15 minutes: about 300 lines a day.
+  // The heartbeat's own line comes from the script (logger pihole-heartbeat), not from systemd, and is kept.
+  stage.drop {
+    source              = "logger,about_unit"
+    separator           = ";"
+    value               = "systemd;pihole-heartbeat.service"
+    drop_counter_reason = "heartbeat_routine"
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  // loki.source.journal adds job="loki.source.journal.system" by itself: the other services have only service and level.
+  stage.label_drop {
+    values = ["job"]
+  }
+
+  stage.structured_metadata {
+    values = { logger = "", unit = "" }
+  }
+
+  stage.output {
+    source = "message"
+  }
+
+  forward_to = [loki.write.mini.receiver]
+}
+
+// ---------- pi-hole: FTL.log ----------
+// Rotated weekly by Pi-hole's logrotate (renamed to FTL.log.1, a new FTL.log created): only the live file is read.
+local.file_match "pihole_ftl" {
+  path_targets = [{
+    __path__ = "/var/log/pihole/FTL.log",
+    service  = "pi-hole",
+  }]
+  sync_period = "5s"
+}
+
+loki.source.file "pihole_ftl" {
+  targets    = local.file_match.pihole_ftl.targets
+  forward_to = [loki.process.pihole_ftl.receiver]
+}
+
+// Format: 2026-12-17 15:14:22.477 CET [814/T824] INFO: Received 8/8 valid NTP replies from pool.ntp.org
+loki.process "pihole_ftl" {
+  stage.multiline {
+    firstline     = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} `
+    max_wait_time = "3s"
+    max_lines     = 1000
+  }
+
+  stage.regex {
+    expression = `^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \S+ \[(?P<thread>[^\]]+)\] (?P<level>[A-Z]+): `
+  }
+
+  // The zone in the line is an abbreviation (CET/CEST), so the time is read as Swedish local time instead.
+  stage.timestamp {
+    source   = "ts"
+    format   = "2006-01-02 15:04:05.000"
+    location = "Europe/Stockholm"
+  }
+
+  // Loki refuses lines more than 7 days old. One hour inside that, as on the Mini.
+  stage.drop {
+    older_than          = "167h"
+    drop_counter_reason = "older_than_loki_accepts"
+  }
+
+  // FTL's names -> the Java services' names.
+  stage.template {
+    source   = "level"
+    template = `{{ if .level }}{{ if eq .level "WARNING" }}WARN{{ else if eq .level "CRIT" }}ERROR{{ else if eq .level "NOTICE" }}INFO{{ else }}{{ .level }}{{ end }}{{ end }}`
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  stage.structured_metadata {
+    values = { thread = "" }
+  }
+
+  forward_to = [loki.write.mini.receiver]
+}
+
+// ---------- Output ----------
+// By address, not mini.lan: the Pi must not depend on its own DNS to report on it.
+loki.write "mini" {
+  endpoint {
+    url = "http://192.168.1.204:9310/loki/api/v1/push"
+  }
+}

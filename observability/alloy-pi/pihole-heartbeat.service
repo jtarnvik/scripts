@@ -1,0 +1,9 @@
+# Pi-hole's heartbeat: see pihole-heartbeat.sh. Started by pihole-heartbeat.timer.
+[Unit]
+Description=Pi-hole heartbeat: log "Heartbeat" if Pi-hole answers a DNS query
+After=pihole-FTL.service
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+ExecStart=/usr/local/bin/pihole-heartbeat.sh

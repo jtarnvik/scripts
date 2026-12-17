@@ -13,6 +13,7 @@ owner's file: say what you change in it.
 | Path | What |
 |---|---|
 | `alloy/config.alloy`, `alloy/extra-args.txt` | Alloy's config and flags; `/opt/homebrew/etc/alloy/` on the Mini links here. Which log files and containers go to Loki, and how their lines are parsed |
+| `alloy-pi/` | Alloy on the Pi-hole Pi (192.168.1.101, since 2026-12-17): its config (`raspberry-pi` and `pi-hole`), Pi-hole's heartbeat (script and systemd timer), and a `README.md` with the install, how to change it and how to dry-run a change. Changes to the Pi need the owner's go-ahead too; SSH `pi@192.168.1.101`, sudo without a password |
 | `grafana/datasources/` | Loki, *Overlord MySQL* (`cl-prod`), *Paperless Postgres* (`paperless`): the two databases through read-only users |
 | `grafana/dashboards/json/` | *Health* (`health`: heartbeats, errors, warnings) and *Activity* (`activity`: what was done, from the statistics lines and the databases), in the folder *Overlord & co* |
 | `grafana/alerting/` | Contact points (Pushover, healthchecks.io), the policy tree, the heartbeat rules and the Watchdog |
