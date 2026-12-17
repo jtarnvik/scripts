@@ -236,3 +236,41 @@ groups:
           labels:
             service: paperless-webserver
           isPaused: false
+        - uid: heartbeat-pi-hole
+          title: No heartbeat from pi-hole
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 1800
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="pi-hole"} |~ `Heartbeat\s*$` [30m])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: 'No heartbeat from pi-hole for 35 minutes: Pi-hole does not answer, the Pi is down, or its Alloy has stopped sending. If DNS is down, the house has no internet: see the manual, Raspberry Pi — Pi-hole'
+          labels:
+            service: pi-hole
+          isPaused: false

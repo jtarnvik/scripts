@@ -30,6 +30,12 @@ services:
       - grafana.env  # Pushover keys and the admin password, chmod 600, not in git
     ports:
       - "9300:3000"
+    # Its own DNS server, since 2026-12-17: the Mini asks the Pi-hole Pi, so with the Pi down Grafana could not find
+    # Pushover, and the alert about the Pi would never leave the house. Container names (loki) still resolve
+    # through Docker's own DNS.
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_USERS_ALLOW_SIGN_UP=false
