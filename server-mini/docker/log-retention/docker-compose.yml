@@ -36,6 +36,11 @@ services:
     dns:
       - 8.8.8.8
       - 8.8.4.4
+    # The data sources reach MySQL and Paperless's Postgres on the Mini as host.docker.internal, a name Docker
+    # Desktop's DNS answers. With the dns servers above it no longer resolved (2026-12-17 to 12-19, the database
+    # panels were empty): this puts it in the container's /etc/hosts instead, which Grafana reads first.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_USERS_ALLOW_SIGN_UP=false
