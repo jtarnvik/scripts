@@ -14,8 +14,13 @@
 #   3 connections. No time limit: MySQL has none per user, and Grafana strips
 #   the comments a /*+ MAX_EXECUTION_TIME */ hint would need (see mysql.yaml).
 #   It asks for the password of a MySQL user that may create users (jesper).
-# - Paperless's Postgres (paperless-db-1): role grafana_ro, SELECT on every
-#   table in public, today's and those a Paperless upgrade adds, at most
+# - Paperless's Postgres (paperless-db-1): role grafana_ro, SELECT on the
+#   three tables the dashboards use and nothing else (since 2026-12-19; every
+#   table before, the API token, sessions, password hashes and the mail
+#   account's password included): documents_tag, documents_document_tags, and
+#   documents_document without its column content (the documents' text).
+#   Every other right is taken away, the one for future tables too. A new
+#   dashboard that needs another table gets it added here. At most
 #   3 connections, read-only transactions, statements stopped after 30 s.
 #   It connects as paperless over the container's local socket, which needs
 #   no password.
@@ -70,14 +75,35 @@ ALTER ROLE grafana_ro SET statement_timeout = '30s';
 ALTER ROLE grafana_ro SET default_transaction_read_only = on;
 GRANT CONNECT ON DATABASE paperless TO grafana_ro;
 GRANT USAGE ON SCHEMA public TO grafana_ro;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO grafana_ro;
-ALTER DEFAULT PRIVILEGES FOR ROLE paperless IN SCHEMA public GRANT SELECT ON TABLES TO grafana_ro;
+-- Nothing but what the dashboards read (Activity: documents, the inbox, documents added).
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_ro;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM grafana_ro;
+ALTER DEFAULT PRIVILEGES FOR ROLE paperless IN SCHEMA public REVOKE ALL ON TABLES FROM grafana_ro;
+REVOKE SELECT (content) ON documents_document FROM grafana_ro;
+GRANT SELECT ON documents_tag, documents_document_tags TO grafana_ro;
+-- documents_document column by column, every column but content: a Paperless upgrade that adds a column needs
+-- this script run again before a dashboard can use it.
+DO \$\$
+DECLARE
+  cols text;
+BEGIN
+  SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position) INTO cols
+    FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'documents_document' AND column_name <> 'content';
+  EXECUTE format('GRANT SELECT (%s) ON documents_document TO grafana_ro', cols);
+END
+\$\$;
 SQL
 docker exec paperless-db-1 psql -U paperless -d paperless -Atc \
   "SELECT 'grafana_ro: connection limit ' || rolconnlimit || ', settings ' || array_to_string(rolconfig, ' ')
      FROM pg_roles WHERE rolname = 'grafana_ro';
-   SELECT 'tables readable: ' || count(*) FROM information_schema.role_table_grants
-     WHERE grantee = 'grafana_ro' AND privilege_type = 'SELECT';"
+   SELECT 'whole tables readable: ' || coalesce(string_agg(table_name, ', '), 'none') FROM information_schema.role_table_grants
+     WHERE grantee = 'grafana_ro' AND privilege_type = 'SELECT';
+   SELECT 'columns readable in ' || table_name || ': ' || count(*) || CASE WHEN bool_or(column_name = 'content') THEN ', content INCLUDED' ELSE ', not content' END
+     FROM information_schema.column_privileges
+     WHERE grantee = 'grafana_ro' AND privilege_type = 'SELECT' AND table_name = 'documents_document' GROUP BY table_name;
+   SELECT 'rights for future tables: ' || count(*) FROM pg_default_acl a JOIN pg_namespace n ON n.oid = a.defaclnamespace
+     WHERE n.nspname = 'public' AND array_to_string(a.defaclacl, ',') LIKE '%grafana_ro%';"
 
 echo "== MySQL"
 read -r -s -p "MySQL password for jesper: " MYSQL_ADMIN_PASSWORD
