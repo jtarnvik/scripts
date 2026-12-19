@@ -117,4 +117,4 @@ SHOW GRANTS FOR 'grafana_ro'@'%';
 SELECT user, host, max_user_connections FROM mysql.user WHERE user = 'grafana_ro';
 SQL
 
-echo "Done. Tell Claude, which restarts Grafana with the two data sources."
+echo "Done. The new rights apply to Grafana's next query: no restart needed (only a new data source needs one)."
