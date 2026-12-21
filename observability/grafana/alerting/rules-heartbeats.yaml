@@ -160,6 +160,44 @@ groups:
           labels:
             service: pbs
           isPaused: false
+        - uid: heartbeat-upkeep
+          title: No heartbeat from upkeep
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 1800
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="upkeep"} |~ `Heartbeat\s*$` [30m])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: 'No heartbeat from upkeep for 35 minutes: is it running?'
+          labels:
+            service: upkeep
+          isPaused: false
         - uid: heartbeat-paperless-ingest
           title: No heartbeat from paperless-ingest
           condition: B

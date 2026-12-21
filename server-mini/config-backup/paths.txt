@@ -16,6 +16,7 @@
 # ── Secrets: the services ────────────────────────────────────────────────────
 /Volumes/Media/production/publicbackend/deployment/publicbackend.env
 /Volumes/Media/production/priceengine-bill-splitter/deployment/pbs.env
+~/production/upkeep/deployment/upkeep.env
 /Volumes/Media/production/cl-media/transmission-vpn/.env
 /Volumes/Media/production/paperless/docker-compose.env
 /Volumes/Media/production/paperless/.env

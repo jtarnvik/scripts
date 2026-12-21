@@ -125,6 +125,22 @@ loki.source.file "pbs" {
   forward_to = [loki.process.sl_dashboard.receiver]
 }
 
+// ---------- upkeep ----------
+// Same Spring Boot 4 file format as publicbackend, so it reuses the sl_dashboard parser. On the internal
+// disk, so it needs no Removable Volumes grant.
+local.file_match "upkeep" {
+  path_targets = [{
+    __path__ = "/Users/jesper/production/upkeep/deployment/logs/upkeep.log",
+    service  = "upkeep",
+  }]
+  sync_period = "5s"
+}
+
+loki.source.file "upkeep" {
+  targets    = local.file_match.upkeep.targets
+  forward_to = [loki.process.sl_dashboard.receiver]
+}
+
 // ---------- paperless-ingest ----------
 // The Paperless ingest job (scripts repo, paperless-ingest/), run by launchd every minute. Its log is
 // on the internal disk, so it needs no Removable Volumes grant. Quiet when idle, apart from a 15-minute

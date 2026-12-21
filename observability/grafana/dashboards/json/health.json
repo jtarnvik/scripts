@@ -36,7 +36,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Minutes since each service's last heartbeat: the line `Heartbeat` every 15 minutes (cl-media, media-importer, sl-dashboard, pbs, paperless-ingest), or for paperless-webserver its mail check every 10 minutes. Green under 20, orange from 20, red from 35 (two missed). Looks back 7 days; a service silent for longer is not listed. Click a service for its logs in Drilldown.",
+      "description": "Minutes since each service's last heartbeat: the line `Heartbeat` every 15 minutes (cl-media, media-importer, sl-dashboard, pbs, upkeep, paperless-ingest), or for paperless-webserver its mail check every 10 minutes. Green under 20, orange from 20, red from 35 (two missed). Looks back 7 days; a service silent for longer is not listed. Click a service for its logs in Drilldown.",
       "fieldConfig": {
         "defaults": {
           "custom": {
