@@ -14,9 +14,9 @@
 name: paperless-restoretest
 services:
   broker:
-    image: valkey/valkey:9.1.3-alpine
+    image: valkey/valkey:9.2.2-alpine
   webserver:
-    image: ghcr.io/paperless-ngx/paperless-ngx:3.4.1
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3
     depends_on: [broker]
     environment:
       PAPERLESS_REDIS: redis://broker:6379
