@@ -12,7 +12,7 @@ name: log-retention
 
 services:
   loki:
-    image: grafana/loki:3.7.9
+    image: grafana/loki:3.7.11
     container_name: loki
     command: -config.file=/etc/loki/loki-config.yaml
     ports:
@@ -24,7 +24,7 @@ services:
 
 
   grafana:
-    image: grafana/grafana:13.2.4
+    image: grafana/grafana:13.4.1
     container_name: grafana
     env_file:
       - grafana.env  # Pushover keys and the admin password, chmod 600, not in git
