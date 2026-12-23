@@ -4,8 +4,11 @@
 # Written 2026-12-11 from `docker inspect mysql-mini` (kept beside this file as docker-inspect-2026-12-11.json,
 # chmod 600: it holds the root password); before that the container was started by hand with `docker run`,
 # recorded nowhere. Same settings as then.
-# - The image tag mysql:8 floats. `docker compose up -d` uses the image already on the Mini (8.4.5) and pulls
-#   nothing; `docker compose pull` would move to the newest 8.x.
+# - The image is pinned (mysql:8.4.13.1 since 2026-12-23; mysql:8 before, which floated to the newest 8.x). To
+#   upgrade, change the tag here, then `docker compose pull` and `docker compose up -d` on the Mini. Take a backup
+#   first (home-infra-manual.md, "Weekly backups"). MySQL allows an in-place downgrade within the 8.4 LTS series.
+# - stop_grace_period gives MySQL a minute to shut down cleanly on every stop and recreate. Docker's default, also
+#   compose's without it, kills it after 10 s.
 # - mysql-root.env (chmod 600, not in any repo) holds the MYSQL_ROOT_PASSWORD the container was first created
 #   with (2025-06). MySQL reads it only when /var/lib/mysql is empty, to set up a new database. It is NOT the
 #   current root password: that was changed later and is not recorded here (checked 2026-12-11).
@@ -17,9 +20,10 @@ name: mysql-mini
 
 services:
   mysql:
-    image: mysql:8
+    image: mysql:8.4.13.1
     container_name: mysql-mini
     restart: unless-stopped
+    stop_grace_period: 1m
     ports:
       - "3306:3306"
       - "33060:33060"
