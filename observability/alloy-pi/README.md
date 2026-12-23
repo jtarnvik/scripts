@@ -28,11 +28,11 @@ Alloy's flags are in `/etc/default/alloy`, not in git: `CUSTOM_ARGS="--server.ht
 ## Install (as done on 2026-12-17)
 
 ```
-# Alloy from Grafana's apt repository, the same version as on the Mini, held there
+# Alloy from Grafana's apt repository, the same version as on the Mini (1.23.0 since 2026-12-23), held there
 sudo mkdir -p /etc/apt/keyrings
 curl -fsSL https://apt.grafana.com/gpg.key | gpg --dearmor | sudo tee /etc/apt/keyrings/grafana.gpg >/dev/null
 echo "deb [signed-by=/etc/apt/keyrings/grafana.gpg] https://apt.grafana.com stable main" | sudo tee /etc/apt/sources.list.d/grafana.list
-sudo apt-get update && sudo apt-get install alloy=1.21.3-1 && sudo apt-mark hold alloy
+sudo apt-get update && sudo apt-get install alloy=1.23.0-1 && sudo apt-mark hold alloy
 sudo usermod -aG pihole alloy             # FTL.log is pihole:pihole 640; systemd-journal it has already
 
 # The config
@@ -58,8 +58,10 @@ sudo systemctl daemon-reload && sudo systemctl enable --now pihole-heartbeat.tim
   `cd /opt/scripts && git pull`, `sudo -u alloy alloy validate /etc/alloy/config.alloy`,
   `curl -X POST http://127.0.0.1:9320/-/reload`. Never leave a pulled change unloaded.
 - **The heartbeat:** `git pull`, then the two `install` lines and `daemon-reload` above.
-- **Upgrade Alloy:** `sudo apt-mark unhold alloy && sudo apt-get install alloy=<version> && sudo apt-mark hold alloy`,
-  together with the Mini's, in the manual's upgrade round.
+- **Upgrade Alloy:** together with the Mini's, in the manual's upgrade round:
+  `sudo apt-mark unhold alloy && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold alloy=<version>-1 && sudo apt-mark hold alloy`.
+  The package counts `/etc/alloy/config.alloy` (our link) and `/etc/default/alloy` (our `CUSTOM_ARGS`) as its own
+  config files: `--force-confold` keeps ours instead of asking. It restarts Alloy itself. Then *Check*, below.
 
 ## Check
 
