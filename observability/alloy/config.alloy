@@ -15,10 +15,13 @@
 //   --server.http.listen-addr=0.0.0.0:9320   the UI and /metrics on the LAN
 //   --disable-reporting                      no usage reports to Grafana Labs
 
-// Alloy's own log goes to /opt/homebrew/var/log/alloy.err.log (Homebrew service).
+// Alloy's own log goes to /opt/homebrew/var/log/alloy.err.log (Homebrew service), and since 2026-12-24
+// also to Loki as service="alloy" (see "Alloy's own log" below). The file stays: it is where to look
+// when Loki is down.
 logging {
-  level  = "info"
-  format = "logfmt"
+  level    = "info"
+  format   = "logfmt"
+  write_to = [loki.process.alloy.receiver]
 }
 
 // ---------- cl-media ----------
@@ -188,6 +191,138 @@ loki.process "paperless_ingest" {
 
   stage.regex {
     expression = `^\[[^\]]+\] (?P<level>INFO|WARN|ERROR) `
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+// ---------- Caddy ----------
+// Caddy's own log (Homebrew service, on the internal disk): start-up, certificates, and the errors it
+// meets on the way to a backend. Not an access log: Caddy writes none here. JSON, one object a line:
+// {"level":"warn","ts":1798058017.30414,"logger":"http.handlers.reverse_proxy","msg":"...", ...}
+local.file_match "caddy" {
+  path_targets = [{
+    __path__ = "/opt/homebrew/var/log/caddy.log",
+    service  = "caddy",
+  }]
+  sync_period = "5s"
+}
+
+loki.source.file "caddy" {
+  targets    = local.file_match.caddy.targets
+  forward_to = [loki.process.caddy.receiver]
+}
+
+loki.process "caddy" {
+  stage.json {
+    expressions = {
+      level    = "level",
+      ts       = "ts",
+      logger   = "logger",
+      msg      = "msg",
+      request  = "request",
+      host     = "request.host",
+      method   = "request.method",
+      uri      = "request.uri",
+      upstream = "upstream",
+      duration = "duration",
+      status   = "status",
+      error    = "error",
+    }
+  }
+
+  // ts is Unix seconds with decimals.
+  stage.timestamp {
+    source = "ts"
+    format = "Unix"
+  }
+
+  // The first read takes the whole file, which goes back to 2026-08; Loki refuses lines more than
+  // 7 days old.
+  stage.drop {
+    older_than          = "167h"
+    drop_counter_reason = "older_than_loki_accepts"
+  }
+
+  // A line about a request holds the whole request, every header included, and Cf-Connecting-Ip is
+  // the visitor's own address. Such a line is written again with only what says what failed: no
+  // addresses, no headers. Every other line is kept as Caddy wrote it.
+  stage.template {
+    source   = "line"
+    template = `{{ if .request }}{"level":{{ toJson .level }},"logger":{{ toJson .logger }},"msg":{{ toJson .msg }},"host":{{ toJson .host }},"method":{{ toJson .method }},"uri":{{ toJson .uri }}{{ if .upstream }},"upstream":{{ toJson .upstream }}{{ end }}{{ if .duration }},"duration":{{ .duration }}{{ end }}{{ if .status }},"status":{{ .status }}{{ end }}{{ if .error }},"error":{{ toJson .error }}{{ end }}}{{ else }}{{ .Entry }}{{ end }}`
+  }
+
+  stage.output {
+    source = "line"
+  }
+
+  // info, warn, error -> INFO, WARN, ERROR, as the Java services write them.
+  stage.template {
+    source   = "level"
+    template = `{{ if .level }}{{ ToUpper .level }}{{ end }}`
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+// ---------- GoDNS ----------
+// GoDNS's output (Homebrew binary, run by ~/Library/LaunchAgents/com.godns.plist, which writes it here
+// since 2026-12-24; /tmp before). launchd appends to it, and it is not rotated: a few lines a day.
+local.file_match "godns" {
+  path_targets = [{
+    __path__ = "/Users/jesper/Library/Logs/godns/godns.log",
+    service  = "godns",
+  }]
+  sync_period = "5s"
+}
+
+loki.source.file "godns" {
+  targets    = local.file_match.godns.targets
+  forward_to = [loki.process.logfmt.receiver]
+}
+
+// ---------- Alloy's own log ----------
+// What the logging block above sends: lines without a label of their own.
+loki.process "alloy" {
+  stage.static_labels {
+    values = { service = "alloy" }
+  }
+
+  forward_to = [loki.process.logfmt.receiver]
+}
+
+// GoDNS and Alloy both write logfmt with a level:
+// time="2026-12-24T09:44:13+01:00" level=info msg="Record OK: ..."            (GoDNS)
+// ts=2026-12-23T19:34:18.615339Z level=info msg="starting tailing container"  (Alloy)
+loki.process "logfmt" {
+  stage.logfmt {
+    mapping = { level = "", time = "" }
+  }
+
+  // Only GoDNS's lines have time; Alloy's arrive as they are written.
+  stage.timestamp {
+    source            = "time"
+    format            = "RFC3339"
+    action_on_failure = "skip"
+  }
+
+  stage.drop {
+    older_than          = "167h"
+    drop_counter_reason = "older_than_loki_accepts"
+  }
+
+  // info, warn, warning, error -> INFO, WARN, ERROR, as the Java services write them.
+  stage.template {
+    source   = "level"
+    template = `{{ if .level }}{{ Replace (ToUpper .level) "WARNING" "WARN" -1 }}{{ end }}`
   }
 
   stage.labels {
