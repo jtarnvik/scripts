@@ -15,7 +15,8 @@ Every Sunday at 04:00 (after the MySQL backup at 02:00 and Paprika at 03:00):
    `paperless-export-YYYY-MM-DD.zip` into the staging folder `~/Backups/paperless` on the internal disk, which
    `docker-compose.yml` bind-mounts as the webserver's export folder. The zip holds everything a fresh install
    needs: `manifest.json` (all database contents), originals, archive copies (the OCR'd PDFs) and thumbnails.
-2. **Mirror** — a short-lived `alpine` container mounts the staging folder (read-only) and
+2. **Mirror** — a short-lived `alpine` container, named `paperless-backup-mirror` (so its output is
+   `{service="paperless-backup-mirror"}` in Loki), mounts the staging folder (read-only) and
    `/Volumes/MediaOverflow/Backups/paperless`, copies the zip under a `.partial` name, compares it byte for byte,
    renames it, and deletes all but the **4 newest** zips there. `--mount` fails if the mirror is not mounted,
    rather than creating the folder on the internal disk the way `-v` would. The script itself never touches the

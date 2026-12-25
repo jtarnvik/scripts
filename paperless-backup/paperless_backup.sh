@@ -100,9 +100,11 @@ export_zip() {
 # Copies under a .partial name, compares it byte for byte with the staged zip,
 # renames it, and keeps the newest KEEP_ON_MIRROR zips. Prints what the helper
 # container printed; returns its exit code.
+# The fixed name gives its output one service label in Loki, which Alloy takes from
+# the container's name (Docker invented a new one each run before 2026-12-25).
 copy_to_mirror() {
   local zip_file="$1"
-  docker run --rm \
+  docker run --rm --name paperless-backup-mirror \
     --mount "type=bind,source=$STAGING_DIR,target=/staging,readonly" \
     --mount "type=bind,source=$MIRROR_DIR,target=/mirror" \
     -e ZIP="$zip_file" -e PREFIX="$ZIP_PREFIX" -e KEEP="$KEEP_ON_MIRROR" \
