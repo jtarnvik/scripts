@@ -1,0 +1,238 @@
+# Alert rule group 'backups', exported from the draft group 'draft-backups' in Grafana's Drafts
+# folder by export-alert-rules.sh. Change the rules there and export again, rather than editing here.
+# Read only when Grafana starts: deploy with `docker compose restart grafana` in the base folder.
+apiVersion: 1
+groups:
+    - orgId: 1
+      name: backups
+      folder: 'Overlord & co'
+      interval: 10m
+      rules:
+        - uid: backup-mysql
+          title: No MySQL backup has finished for 8 days
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 691200
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="mysql-backup"} |~ `\] Backup complete` [8d])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 10m
+          annotations:
+            summary: 'No MySQL backup has finished for 8 days: is com.jtarnvik.mysqlbackup loaded, and was the Mini on?'
+          labels:
+            service: mysql-backup
+          isPaused: false
+        - uid: backup-paprika
+          title: No Paprika backup has finished for 8 days
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 691200
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="paprika-backup"} |~ `\] Backup complete` [8d])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 10m
+          annotations:
+            summary: 'No Paprika backup has finished for 8 days: is com.jtarnvik.paprikabackup loaded, and was the Mini on?'
+          labels:
+            service: paprika-backup
+          isPaused: false
+        - uid: backup-paperless
+          title: No Paperless backup has finished for 8 days
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 691200
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="paperless-backup"} |~ `\] Backup complete` [8d])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 10m
+          annotations:
+            summary: 'No Paperless backup has finished for 8 days: is com.jtarnvik.paperlessbackup loaded, and was the Mini on?'
+          labels:
+            service: paperless-backup
+          isPaused: false
+        - uid: backup-glam
+          title: No glam backup has finished for 8 days
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 691200
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="glam-backup"} |~ `\] Backup complete` [8d])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 10m
+          annotations:
+            summary: 'No glam backup has finished for 8 days: is com.jtarnvik.glambackup loaded, and was the Mini on?'
+          labels:
+            service: glam-backup
+          isPaused: false
+        - uid: backup-config
+          title: No server Mini config backup has finished for 8 days
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 691200
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="config-backup"} |~ `\] Backup complete` [8d])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 10m
+          annotations:
+            summary: 'No server Mini config backup has finished for 8 days: is com.jtarnvik.configbackup loaded, and was the Mini on?'
+          labels:
+            service: config-backup
+          isPaused: false
+        - uid: backup-raid-watch
+          title: No RAID check has finished for 26 hours
+          condition: B
+          data:
+            - refId: A
+              queryType: instant
+              relativeTimeRange:
+                from: 93600
+                to: 0
+              datasourceUid: loki
+              model:
+                editorMode: code
+                expr: sum(count_over_time({service="raid-watch"} |~ `\] RAID (status OK|problem detected)` [26h])) or vector(0)
+                intervalMs: 1000
+                maxDataPoints: 43200
+                queryType: instant
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: B
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          for: 10m
+          annotations:
+            summary: 'No RAID check has finished for 26 hours: is com.jtarnvik.daily.raidwatch loaded, and was the Mini on?'
+          labels:
+            service: raid-watch
+          isPaused: false
