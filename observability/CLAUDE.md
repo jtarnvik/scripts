@@ -41,7 +41,8 @@ base folder, `/Volumes/Media/production/log-retention` (no git), where the docke
   (folder *Overlord & co*), then the drafts deleted (the script's header has the curl). The contact points and
   the policy hold secrets or are one tree, and the Watchdog would push to the phone as a draft: those are
   written as files directly. A heartbeat rule needs `or vector(0)`: a stopped service gives no series, and no
-  series never fires. A new service with a heartbeat gets a rule in `heartbeats`.
+  series never fires. A new service with a heartbeat gets a rule in `heartbeats`. A new scheduled job gets a line
+  in `local.file_match "scripts"` in `config.alloy` and a rule in `backups`.
 - **Alerting and data source files are read only at startup** (unlike dashboards): deploy them with
   `docker compose restart grafana` in the base folder. In alerting files every `$` outside rule annotations and
   rule queries is taken as a variable: write `$$` for a literal one.
