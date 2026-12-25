@@ -332,6 +332,77 @@ loki.process "logfmt" {
   forward_to = [loki.write.local.receiver]
 }
 
+// ---------- Backup and watch scripts ----------
+// The scripts repo's scheduled jobs, run by launchd (since 2026-12-25). launchd appends their output
+// to these files, which are not rotated. A run looks like:
+//   [Sun Dec 20 03:00:01 CET 2026] Starting Paprika backup...
+//     Export: recipes=212 photos=98 skipped=129          (indented: part of the run above)
+//   [Sun Dec 20 03:00:01 CET 2026] Backup completed with warnings.
+// Grafana's rules in the group "backups" alert when a run has not finished in time.
+local.file_match "scripts" {
+  path_targets = [
+    { __path__ = "/Users/jesper/scripts/mysql-backup/mysql_backup.log", service = "mysql-backup" },
+    { __path__ = "/Users/jesper/scripts/paprika-backup/paprika_backup.log", service = "paprika-backup" },
+    { __path__ = "/Users/jesper/scripts/paperless-backup/paperless_backup.log", service = "paperless-backup" },
+    { __path__ = "/Users/jesper/scripts/glam-backup/glam_backup.log", service = "glam-backup" },
+    { __path__ = "/Users/jesper/scripts/raid-watch/raid_watch.log", service = "raid-watch" },
+    { __path__ = "/Users/jesper/scripts/server-mini/config-backup/config_backup.log", service = "config-backup" },
+  ]
+  sync_period = "5s"
+}
+
+loki.source.file "scripts" {
+  targets    = local.file_match.scripts.targets
+  forward_to = [loki.process.scripts.receiver]
+}
+
+loki.process "scripts" {
+  // An entry starts at a [date] line; the indented lines below it (rsync's output, the dumped
+  // databases) belong to it. glam's first run was 23,063 lines: an entry that size must stay whole,
+  // or the part past max_lines would get no date and arrive as new.
+  stage.multiline {
+    firstline     = `^\[`
+    max_wait_time = "3s"
+    max_lines     = 30000
+  }
+
+  // `date` as launchd runs it, in English. A run by hand in a Swedish Terminal writes
+  // [ons  4 nov. 2026 …], which does not parse and keeps the time it was read: right for a new line.
+  stage.regex {
+    expression = `^\[(?P<ts>[A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9]\d \d{2}:\d{2}:\d{2} [A-Z]+ \d{4})\]`
+  }
+
+  stage.timestamp {
+    source            = "ts"
+    format            = "Mon Jan _2 15:04:05 MST 2006"
+    location          = "Europe/Stockholm"
+    action_on_failure = "skip"
+  }
+
+  // The first read takes the whole files, which go back to 2026-05; Loki refuses lines more than
+  // 7 days old.
+  stage.drop {
+    older_than          = "167h"
+    drop_counter_reason = "older_than_loki_accepts"
+  }
+
+  // The scripts write no level: ERROR and WARN from their own words, INFO otherwise.
+  stage.regex {
+    expression = `(?m)(?P<err>^\[[^\]]+\] (?:FAILED:|Backup completed with errors|RAID problem detected))|(?P<warn>^\[[^\]]+\] Backup completed with warnings|^\s+WARNING:)`
+  }
+
+  stage.template {
+    source   = "level"
+    template = `{{ if .err }}ERROR{{ else if .warn }}WARN{{ else }}INFO{{ end }}`
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
 // ---------- Docker containers ----------
 // Every container's output (what `docker logs` shows), read through Docker's API, not through
 // file sharing. A container started later is found within 30 seconds.
