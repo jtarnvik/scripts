@@ -67,6 +67,15 @@ loki.process "cl_media" {
     values = { thread = "", logger = "" }
   }
 
+  // As in sl_dashboard below: Hikari's clock warning is INFO.
+  stage.match {
+    selector = `{level="WARN"} |= "Retrograde clock change detected"`
+
+    stage.static_labels {
+      values = { level = "INFO" }
+    }
+  }
+
   forward_to = [loki.write.local.receiver]
 }
 
@@ -108,6 +117,17 @@ loki.process "sl_dashboard" {
 
   stage.structured_metadata {
     values = { thread = "", logger = "" }
+  }
+
+  // HikariCP's warning that the clock went back, INFO here: macOS's timed sets the clock back about 2 s
+  // when an NTP reply is lost, and forward again at the next sync. Hikari only replaces its idle
+  // connections. Done here and not in the services, where the same logger has warnings worth seeing.
+  stage.match {
+    selector = `{level="WARN"} |= "Retrograde clock change detected"`
+
+    stage.static_labels {
+      values = { level = "INFO" }
+    }
   }
 
   forward_to = [loki.write.local.receiver]
