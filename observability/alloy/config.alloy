@@ -586,6 +586,16 @@ loki.process "containers" {
     }
   }
 
+  // A tracker that answers Jackett with a 502 or 504 is that site's trouble, not Jackett's: WARN. Jackett's other
+  // errors stay ERROR, since some need a hand (a tracker that moved, a Jackett that is too old).
+  stage.match {
+    selector = `{service="jackett", level="ERROR"} |= "The tracker seems to be down"`
+
+    stage.static_labels {
+      values = { level = "WARN" }
+    }
+  }
+
   forward_to = [loki.write.local.receiver]
 }
 
