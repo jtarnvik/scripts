@@ -1,6 +1,6 @@
 # Maintenance — Project Context
 
-Tools run by hand on the dev machine when something at home is wrong. Nothing here is scheduled or has a configuration file.
+Tools run by hand: `mini_network.py` on the dev machine, `no_subs.py` on the media Mini. Nothing here is scheduled or has a configuration file.
 
 ## mini_network.py
 
@@ -37,3 +37,26 @@ the home infrastructure manual, *The Mini does not answer*.
 2026-12-30, against the real Minis: the check, the details, and that the log summary finds the hang of 2026-12-29 (21:13:38). The
 port-down cases were simulated. The owner then rehearsed a restart of a working port with `--all`, and it worked. **Not tried: a
 restart of a hung port from the script** (the same command by hand fixed the media Mini on 2026-12-29).
+
+## no_subs.py
+
+Takes the movies with the genre "Jesper" that have no subtitles out of the TV app, and moves their files from
+`MediaStore/Movies/Library` to `MediaStore/Movies/no-subs`. From there they go through Overlord's tag folder and Add Movie in
+batches, since OpenSubtitles allows 20 downloads a day. Written 2026-12-30, when it was 154 of 199 movies.
+
+```
+./no_subs.py --list       # only show which
+./no_subs.py --limit 1    # one movie, as a trial
+./no_subs.py              # all of them
+```
+
+- **On the media Mini, in Terminal at its screen or through screen sharing.** Over SSH it refuses: macOS asks whether Terminal may
+  control the TV app in a dialog on the screen, and the command would hang.
+- **The genre comes from the TV app and must be exactly "Jesper"**, so "Jesper - Classics" is left alone. **Subtitles are looked
+  for in the file**: a track of the kind `sbtl`, `subt` or `clcp`. A `text` track is chapter names.
+- **One movie at a time: out of the TV app first, then the file**, as the media-importer does. The first failure stops it, and it
+  can be run again: it takes what is left.
+- **Never touched:** backups on MediaBack2, movies outside `Library`, files it cannot read, names already in `no-subs`.
+- **The TV app forgets** played count, date added and playlists. The first two are saved in `~/Library/Logs/no-subs/*.json`.
+- **Tested 2026-12-30:** the choice of movies on the real files (read only), and the whole run on throwaway files with a pretend
+  TV app. **Not yet run against the real TV app.**
